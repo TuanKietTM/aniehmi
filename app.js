@@ -24,6 +24,10 @@ function setAuthToken(t) { try { t ? localStorage.setItem(AUTH_TOKEN_KEY, t) : l
   };
 })();
 
+const PROJECT_STATUS_OPTIONS = ['Đang lên kế hoạch', 'Đang triển khai', 'Thử nghiệm / Pilot', 'Hoàn thành', 'Tạm dừng'];
+// Columns added when Demo became Projects; appended to schemas already stored on the server.
+const PROJECT_EXTRA_COLUMN_NAMES = ['project_status', 'progress', 'timeline', 'lead', 'team_members', 'resources_used', 'funding', 'partners', 'next_milestone'];
+
 // 5-Table Schema WITHOUT `id` field (all columns freely editable/deletable)
 const DEFAULT_TABLE_SCHEMAS = {
   people: [
@@ -44,19 +48,6 @@ const DEFAULT_TABLE_SCHEMAS = {
     { name: 'email', label: 'Email liên hệ', type: 'text' },
     { name: 'bio', label: 'Giới thiệu ngắn', type: 'textarea' }
   ],
-  resources: [
-    { name: 'item_name', label: 'Tên Bộ dữ liệu / Thiết bị / Pipeline', type: 'text', required: true },
-    {
-      name: 'resource_type', label: 'Phân loại', type: 'select', options: [
-        'Dataset',
-        'Hardware Device',
-        'Software Pipeline'
-      ]
-    },
-    { name: 'specifications', label: 'Đặc tả kỹ thuật / Kích thích', type: 'text', required: true },
-    { name: 'scale_info', label: 'Quy mô / Số lượng mẫu hiện có', type: 'text', required: true },
-    { name: 'notes', label: 'Ghi chú khai thác & Annotation', type: 'textarea' }
-  ],
   publications: [
     { name: 'title', label: 'Tên Công bố / Nghiên cứu Tổng quan', type: 'text', required: true },
     {
@@ -72,15 +63,25 @@ const DEFAULT_TABLE_SCHEMAS = {
     { name: 'authors', label: 'Nhóm tác giả thực hiện', type: 'text' },
     { name: 'status', label: 'Tình trạng', type: 'text', required: true }
   ],
+  // Projects (dự án con). Table key kept as `demos_products` so existing records, videos and images stay intact.
   demos_products: [
-    { name: 'thumbnail_url', label: 'Ảnh minh họa giao diện (Tùy chọn)', type: 'image' },
+    { name: 'thumbnail_url', label: 'Ảnh minh họa dự án (Tùy chọn)', type: 'image' },
     { name: 'video_url', label: 'Video Demo', type: 'video' },
-    { name: 'name', label: 'Tên Hệ thống / Nguyên mẫu Demo', type: 'text', required: true },
+    { name: 'name', label: 'Tên dự án con', type: 'text', required: true },
+    { name: 'project_status', label: 'Trạng thái dự án', type: 'select', options: PROJECT_STATUS_OPTIONS },
+    { name: 'progress', label: 'Tiến độ (%)', type: 'number' },
+    { name: 'timeline', label: 'Thời gian thực hiện', type: 'text' },
     { name: 'target_condition', label: 'Đối tượng hỗ trợ', type: 'text', required: true },
     { name: 'phase', label: 'Pha tác động', type: 'select', options: ['Screening', 'Intervention', 'Both'] },
     { name: 'tech_stack', label: 'Công nghệ cốt lõi', type: 'text', required: true },
-    { name: 'status', label: 'Mức độ hoàn thiện hiện tại', type: 'text', required: true },
-    { name: 'description', label: 'Mô tả chức năng & kết quả', type: 'textarea', required: true }
+    { name: 'status', label: 'Kết quả / Mức độ hoàn thiện hiện tại', type: 'text', required: true },
+    { name: 'lead', label: 'Chủ trì / Phụ trách', type: 'text' },
+    { name: 'team_members', label: 'Nhân sự tham gia', type: 'text' },
+    { name: 'resources_used', label: 'Nguồn lực triển khai (dữ liệu, thiết bị, hạ tầng)', type: 'textarea' },
+    { name: 'funding', label: 'Kinh phí / Nguồn tài trợ', type: 'text' },
+    { name: 'partners', label: 'Đơn vị phối hợp', type: 'text' },
+    { name: 'next_milestone', label: 'Cột mốc tiếp theo', type: 'text' },
+    { name: 'description', label: 'Mô tả dự án & kết quả', type: 'textarea', required: true }
   ],
   news_collaboration: [
     { name: 'cover_url', label: 'Ảnh minh họa sự kiện (Tùy chọn)', type: 'image' },
@@ -203,50 +204,6 @@ const INITIAL_SEED_DB = {
       bio: 'Phối hợp chặt chẽ cùng ANIE Research Group để đảm bảo tính chuẩn xác lâm sàng và sư phạm trong mọi thực nghiệm.'
     }
   ],
-  resources: [
-    {
-      item_name: 'Vietnamese Reading Eye-Tracking Dataset (Pilot & RAI)',
-      resource_type: 'Dataset',
-      specifications: 'Kích thích: Pseudoword, Two-syllable word, Paragraph reading tiếng Việt',
-      scale_info: '15 học sinh lớp 2 (03 dyslexia, 12 phát triển điển hình) + Đang mở rộng qua RAI',
-      notes: 'Trích xuất đầy đủ fixation, saccade, heatmap, scanpath phục vụ phân tích hành vi thị giác và huấn luyện synthetic gaze.'
-    },
-    {
-      item_name: 'Primary School Handwriting Dataset (Grades 1–5)',
-      resource_type: 'Dataset',
-      specifications: 'Chữ viết tay học sinh từ Lớp 1 đến Lớp 5 (mỗi bản 1–4 dòng)',
-      scale_info: '300–400 bản mỗi lớp (~1.500–2.000 mẫu), đã có annotation của chuyên gia',
-      notes: 'Phục vụ phát triển bài toán Computer Vision (handwriting representation) và đánh giá writing difficulties.'
-    },
-    {
-      item_name: 'Dyscalculia & Mathematical Learning Gaze Dataset',
-      resource_type: 'Dataset',
-      specifications: 'Dữ liệu eye-tracking kết hợp kích thích toán học (Math stimuli) & dữ liệu sinh lý học',
-      scale_info: 'Dữ liệu nghiên cứu luận án + Dữ liệu mở rộng trong dự án Responsible AI (RAI)',
-      notes: 'Thu thập đồng bộ qua hệ thống phần mềm chuyên dụng phục vụ nghiên cứu khó khăn học Toán.'
-    },
-    {
-      item_name: 'ASD Visual Attention Eye-Tracking Dataset',
-      resource_type: 'Dataset',
-      specifications: 'Dữ liệu chuyển động mắt và hành vi thị giác ở trẻ 3–7 tuổi',
-      scale_info: '55 trẻ (28 trẻ ASD; 27 trẻ nhóm đối chứng comparison) + Mở rộng qua RAI',
-      notes: 'Kết nối trực tiếp với công cụ đánh giá CASD và môi trường thực tế ảo (VR).'
-    },
-    {
-      item_name: 'Multimodal Lab Hardware (Eye-Tracker + EEG + VR)',
-      resource_type: 'Hardware Device',
-      specifications: 'Thiết bị Eye-tracker độ chính xác cao, hệ thống đo điện não đồ EEG & kính Thực tế ảo VR',
-      scale_info: 'Hạ tầng phòng thí nghiệm ANIE Research Group',
-      notes: 'Phục vụ đo đạc đồng thời attention, engagement, distraction, cognitive load và triển khai can thiệp VR.'
-    },
-    {
-      item_name: 'Vietnamese Reading & Gaze Analysis Pipeline',
-      resource_type: 'Software Pipeline',
-      specifications: 'Stimuli Presentation ➔ Eye-Tracking Capture ➔ Fixation/Saccade ➔ Heatmap/Scanpath',
-      scale_info: 'Đang vận hành thực tế trong các đợt thu thập dữ liệu Đọc & Toán',
-      notes: 'Hỗ trợ thu thập, tiền xử lý, trực quan hóa và trích xuất đặc trưng chuyển động mắt tự động.'
-    }
-  ],
   publications: [
     {
       title: 'Systematic Review về các nghiên cứu Eye Tracking liên quan đến chứng khó đọc (Dyslexia)',
@@ -290,6 +247,7 @@ const INITIAL_SEED_DB = {
       phase: 'Both',
       tech_stack: 'Adaptive UI/HCI, Gaze Analytics Integration, Behavioral Logging',
       status: 'Nguyên mẫu hoạt động & đang thu thập dữ liệu',
+      project_status: 'Thử nghiệm / Pilot',
       description: 'Hệ thống hỗ trợ đọc cá nhân hóa cho học sinh tiểu học, tích hợp tùy biến trình bày văn bản và ghi nhận hành vi tương tác phục vụ huấn luyện AI.'
     },
     {
@@ -300,6 +258,7 @@ const INITIAL_SEED_DB = {
       phase: 'Screening',
       tech_stack: 'Python, Computer Vision, Fixation/Saccade Extractor, Heatmap/Scanpath',
       status: 'Hoàn thiện & đang vận hành thực nghiệm',
+      project_status: 'Đang triển khai',
       description: 'Hệ thống phần mềm đồng bộ thiết kế kích thích đọc/toán tiếng Việt, thu thập chuyển động mắt, vẽ heatmap và phân tích scanpath.'
     },
     {
@@ -310,6 +269,7 @@ const INITIAL_SEED_DB = {
       phase: 'Intervention',
       tech_stack: 'Virtual Reality (VR), 3D Interactive Scenarios, Behavioral Tracking',
       status: 'Phiên bản cơ bản đã tương đối hoàn chỉnh',
+      project_status: 'Đang triển khai',
       description: 'Môi trường thực tế ảo kiểm soát mức độ kích thích giác quan giúp trẻ ASD rèn luyện chú ý thị giác và kỹ năng tương tác xã hội.'
     },
     {
@@ -320,6 +280,7 @@ const INITIAL_SEED_DB = {
       phase: 'Screening',
       tech_stack: 'Clinical Assessment Software, Visual Attention Analytics',
       status: 'Đang vận hành trong nghiên cứu ASD',
+      project_status: 'Đang triển khai',
       description: 'Công cụ phần mềm đánh giá hành vi thị giác và phối hợp dữ liệu thực nghiệm eye-tracking trên nhóm trẻ từ 3–7 tuổi.'
     },
     {
@@ -330,6 +291,7 @@ const INITIAL_SEED_DB = {
       phase: 'Screening',
       tech_stack: 'Math Stimuli Engine, Eye-Tracking & Physiological Sync',
       status: 'Đang vận hành thu thập dữ liệu RAI',
+      project_status: 'Đang triển khai',
       description: 'Hệ thống phần mềm và bộ kích thích toán học chuyên biệt phục vụ thu thập dữ liệu eye-tracking và tín hiệu sinh lý học.'
     }
   ],
@@ -380,7 +342,6 @@ const INITIAL_SEED_DB = {
 let TABLE_SCHEMAS = {};
 let db = {};
 let currentCMSTable = 'people';
-let currentResourceFilter = 'ALL';
 let editingRecordIndex = null;
 let editingTable = null;
 let editingSchemaColKey = null;
@@ -540,18 +501,22 @@ function ensureRequiredTablesExist() {
     }
   }
 
-  // Migrate or initialize missing data arrays
-  if (!Array.isArray(db.resources)) {
-    if (Array.isArray(db.resources_networking) && db.resources_networking.length > 0) {
-      db.resources = db.resources_networking
-        .filter(r => r && r.resource_type !== 'Partner Institution')
-        .map(r => ({ ...r }));
-    } else {
-      db.resources = JSON.parse(JSON.stringify(INITIAL_SEED_DB.resources));
-    }
+  // Demo → Projects: add progress / resource columns once (keyed on `project_status`,
+  // so columns a member later deletes in the CMS are not re-added).
+  const projSchema = TABLE_SCHEMAS.demos_products;
+  if (Array.isArray(projSchema) && !projSchema.some(c => c.name === 'project_status')) {
+    DEFAULT_TABLE_SCHEMAS.demos_products
+      .filter(def => PROJECT_EXTRA_COLUMN_NAMES.includes(def.name) && !projSchema.some(c => c.name === def.name))
+      .forEach(def => {
+        const descIdx = projSchema.findIndex(c => c.name === 'description');
+        projSchema.splice(descIdx === -1 ? projSchema.length : descIdx, 0, JSON.parse(JSON.stringify(def)));
+      });
+    const relabel = { name: 'Tên dự án con', thumbnail_url: 'Ảnh minh họa dự án (Tùy chọn)', status: 'Kết quả / Mức độ hoàn thiện hiện tại', description: 'Mô tả dự án & kết quả' };
+    projSchema.forEach(c => { if (relabel[c.name]) c.label = relabel[c.name]; });
     migrated = true;
   }
 
+  // Migrate or initialize missing data arrays
   if (!Array.isArray(db.demos_products)) {
     if (Array.isArray(db.products) && db.products.length > 0) {
       db.demos_products = db.products.map(p => ({
@@ -610,6 +575,7 @@ async function loadFromServer() {
     if (json.success && json.data && json.schemas) {
       db = json.data;
       TABLE_SCHEMAS = json.schemas;
+      siteSettings = json.settings || {};
       const migrated = ensureRequiredTablesExist();
       stripIdFromAllTables();
       await hydrateMediaReferencesInDB();
@@ -907,77 +873,127 @@ function renderCustomFieldsHTML(tableName, record, coreFieldNames) {
 }
 
 // ==========================================
+// CONTACT INFO (stored in cms_settings under `contact_info`, editable in /cms)
+// ==========================================
+const CONTACT_SETTING_KEY = 'contact_info';
+const CONTACT_FIELDS = [
+  { key: 'email', label: 'Email liên hệ', placeholder: 'anie.research@vnu.edu.vn', default: 'anie.research@vnu.edu.vn' },
+  { key: 'website_url', label: 'Website', placeholder: 'https://...', default: 'https://hmiuet.wordpress.com/' },
+  { key: 'facebook_url', label: 'Facebook', placeholder: 'https://www.facebook.com/...', default: 'https://www.facebook.com/hmiuet' },
+  { key: 'lab_name', label: 'Tên phòng thí nghiệm', placeholder: 'Human Machine Interaction Laboratory (HMI Lab)', default: 'Human Machine Interaction Laboratory (HMI Lab)' },
+  { key: 'lab_short', label: 'Tên viết tắt', placeholder: 'HMI Lab', default: 'HMI Lab' },
+  { key: 'faculty', label: 'Khoa / Trường', placeholder: 'Faculty of Information Technology • VNU-UET', default: 'Faculty of Information Technology • VNU-UET' },
+  { key: 'address', label: 'Địa chỉ hiển thị', placeholder: 'Nhà E3, 144 Xuân Thủy, Cầu Giấy, Hà Nội', default: 'Nhà E3, 144 Xuân Thủy, Cầu Giấy, Hà Nội (VNU-UET)' },
+  { key: 'map_query', label: 'Địa điểm trên Google Maps (tên hoặc địa chỉ để tìm)', placeholder: 'Trường Đại học Công nghệ - ĐHQGHN, 144 Xuân Thủy...', default: 'Trường Đại học Công nghệ - ĐHQGHN, 144 Xuân Thủy, Cầu Giấy, Hà Nội' }
+];
+let siteSettings = {};
+
+function getContactInfo() {
+  let saved = {};
+  try { saved = JSON.parse(siteSettings[CONTACT_SETTING_KEY] || '{}') || {}; } catch (e) { saved = {}; }
+  const info = {};
+  CONTACT_FIELDS.forEach(f => { info[f.key] = typeof saved[f.key] === 'string' ? saved[f.key].trim() : f.default; });
+  return info;
+}
+
+function safeHttpUrl(url) {
+  return /^https?:\/\//i.test(url || '') ? url : '';
+}
+
+// Fills every element bound with data-c-* attributes; elements marked data-c-optional are hidden when empty.
+function applyContactInfo() {
+  const info = getContactInfo();
+  const mapQ = encodeURIComponent(info.map_query || info.address || '');
+  const shortUrl = u => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/^facebook\.com/i, 'fb.com').replace(/\/$/, '');
+  const binders = {
+    'data-c-text': (el, k) => { el.textContent = info[k] || ''; return info[k]; },
+    'data-c-href': (el, k) => { const u = safeHttpUrl(info[k]); el.href = u || '#'; return u; },
+    'data-c-url-text': (el, k) => { const u = safeHttpUrl(info[k]); el.textContent = u ? shortUrl(u) : ''; return u; },
+    'data-c-mailto': (el, k) => { el.href = info[k] ? 'mailto:' + info[k] : '#'; return info[k]; },
+    'data-c-email-text': (el, k) => { el.textContent = (info[k] || '').replace('@', '(@)'); return info[k]; },
+    'data-c-map-link': el => { el.href = mapQ ? 'https://maps.google.com/?q=' + mapQ : '#'; return mapQ; },
+    'data-c-map-embed': el => {
+      const src = mapQ ? `https://maps.google.com/maps?q=${mapQ}&t=&z=16&ie=UTF8&iwloc=&output=embed` : '';
+      if (src && el.getAttribute('src') !== src) el.setAttribute('src', src);
+      return src;
+    }
+  };
+  Object.entries(binders).forEach(([attr, bind]) => {
+    document.querySelectorAll(`[${attr}]`).forEach(el => {
+      const hasValue = bind(el, el.getAttribute(attr));
+      if (el.hasAttribute('data-c-optional')) el.classList.toggle('hidden', !hasValue);
+    });
+  });
+  // Separator between website and Facebook only when both are shown
+  document.querySelectorAll('[data-c-sep]').forEach(el =>
+    el.classList.toggle('hidden', !(safeHttpUrl(info.website_url) && safeHttpUrl(info.facebook_url))));
+}
+
+// ── CMS editor (cms.html) ──
+let contactFormRendered = false;
+function renderContactInfoForm(force = false) {
+  const form = document.getElementById('contactInfoFields');
+  if (!form || (contactFormRendered && !force)) return;
+  const info = getContactInfo();
+  form.innerHTML = CONTACT_FIELDS.map(f => `
+    <label class="flex flex-col gap-1">
+      <span class="font-semibold text-slate-700">${f.label}</span>
+      <input name="${f.key}" type="${f.key === 'email' ? 'email' : (f.key.endsWith('_url') ? 'url' : 'text')}" value="${(info[f.key] || '').replace(/"/g, '&quot;')}"
+             placeholder="${f.placeholder}" class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-[12px]" />
+    </label>
+  `).join('');
+  contactFormRendered = true;
+}
+
+function showContactFeedback(msg, ok = true) {
+  const el = document.getElementById('contactInfoFeedback');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = `px-3 py-1.5 rounded-lg border font-bold text-xs ${ok ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}`;
+  setTimeout(() => el.classList.add('hidden'), 3500);
+}
+
+async function saveContactInfo(event, resetToDefault = false) {
+  if (event) event.preventDefault();
+  const form = document.getElementById('contactInfoForm');
+  const info = {};
+  CONTACT_FIELDS.forEach(f => { info[f.key] = resetToDefault ? f.default : String(form.elements[f.key].value || '').trim(); });
+  for (const k of ['website_url', 'facebook_url']) {
+    if (info[k] && !safeHttpUrl(info[k])) return showContactFeedback('Link phải bắt đầu bằng http:// hoặc https://', false);
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/settings/${CONTACT_SETTING_KEY}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: JSON.stringify(info) })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    siteSettings[CONTACT_SETTING_KEY] = JSON.stringify(info);
+    renderContactInfoForm(true);
+    showContactFeedback(resetToDefault ? 'Đã khôi phục thông tin liên hệ mặc định.' : 'Đã lưu thông tin liên hệ.');
+  } catch (err) {
+    showContactFeedback('Không lưu được thông tin liên hệ (cần đăng nhập và kết nối server).', false);
+  }
+}
+
+// ==========================================
 // RENDER FUNCTIONS FOR ALL MAIN TABS (INDEX-BASED, NO ID)
 // ==========================================
 function renderAllSections() {
   if (!document.getElementById('publicShowcaseView')) { // CMS page: no public sections
+    renderContactInfoForm();
     renderCMSTableCountCards();
     lucide.createIcons();
     return;
   }
-  renderResources();
+  applyContactInfo();
   renderPublications();
-  renderDemos();
+  renderProjects();
   renderPeople();
-  renderNews();
   renderCollaboration();
   renderCMSTableCountCards();
   lucide.createIcons();
 }
 
-// 1. RESOURCES -> Datasets, Hardware & Pipelines
-function setResourceFilter(type) {
-  currentResourceFilter = type;
-  document.querySelectorAll('.res-filter-btn').forEach(btn => {
-    if (btn.getAttribute('data-filter') === type) {
-      btn.className = 'res-filter-btn px-3 py-1.5 rounded-full font-bold bg-[#1e3d54] text-white';
-    } else {
-      btn.className = 'res-filter-btn px-3 py-1.5 rounded-full font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100';
-    }
-  });
-  renderResources();
-}
-
-function renderResources() {
-  const container = document.getElementById('resourcesContainer');
-  if (!container) return;
-  const coreFields = ['item_name', 'resource_type', 'specifications', 'scale_info', 'notes'];
-  const indexed = (db.resources || []).map((item, rowIndex) => ({ item, rowIndex }));
-  const list = indexed.filter(({ item }) => currentResourceFilter === 'ALL' || item.resource_type === currentResourceFilter);
-
-  container.innerHTML = list.map(({ item, rowIndex }) => {
-    const extraImgCount = Array.isArray(item.extra_images) ? item.extra_images.length : 0;
-    const extraVidCount = Array.isArray(item.extra_videos) ? item.extra_videos.length : 0;
-    const extraLinkCount = Array.isArray(item.extra_links) ? item.extra_links.length : 0;
-    const mediaCount = extraImgCount + extraVidCount + extraLinkCount;
-    return `
-    <div onclick="openItemDetailModal('resources', ${rowIndex})"
-      class="emog-card cursor-pointer group rounded-2xl border border-slate-200/90 bg-white p-5 flex flex-col justify-between hover:border-teal-600">
-      <div>
-        <div class="flex items-center justify-between gap-2">
-          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-            item.resource_type === 'Dataset' ? 'bg-indigo-50 text-indigo-800 border border-indigo-200' :
-            item.resource_type === 'Hardware Device' ? 'bg-amber-50 text-amber-900 border border-amber-200' :
-            'bg-teal-50 text-teal-800 border border-teal-200'
-          }">${item.resource_type || ''}</span>
-          <span class="text-[11px] font-bold text-teal-700 group-hover:underline">
-            Chi tiết ${mediaCount > 0 ? `(+${mediaCount})` : ''} ➔
-          </span>
-        </div>
-        <h3 class="font-extrabold text-slate-900 group-hover:text-teal-800 text-base mt-3 transition">${item.item_name || ''}</h3>
-        <div class="mt-2.5 text-xs font-semibold text-[#1e3d54] bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/70">
-          ${item.scale_info || ''}
-        </div>
-        <p class="text-xs text-slate-600 mt-2.5 leading-relaxed">${item.specifications || ''}</p>
-        ${renderCustomFieldsHTML('resources', item, coreFields)}
-        ${renderInlineExtraVideosOnCard(item)}
-      </div>
-      ${item.notes ? `<div class="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 line-clamp-2">${item.notes}</div>` : ''}
-    </div>
-  `}).join('') || `<div class="col-span-full text-center py-10 text-xs text-slate-500">Không có tài nguyên nào thuộc phân loại này.</div>`;
-}
-
-// 2. PUBLICATIONS -> Completed Reviews & Studies
+// 1. PUBLICATIONS -> Completed Reviews & Studies
 function renderPublications() {
   const container = document.getElementById('publicationsContainer');
   const filterSelect = document.getElementById('pubFilter');
@@ -1024,202 +1040,107 @@ function renderPublications() {
   `}).join('') || `<div class="text-center py-10 text-xs text-slate-500">Chưa có công bố nào trong mục này.</div>`;
 }
 
-// 3. DEMO -> Interactive Systems & Prototypes
-function renderDemos() {
-  const container = document.getElementById('demosContainer');
-  if (!container) return;
-  const coreFields = ['thumbnail_url', 'video_url', 'name', 'target_condition', 'phase', 'tech_stack', 'status', 'description'];
+// 2. PROJECTS -> One clean, searchable grid of sub-projects (table: demos_products)
+const PROJECT_STATUS_STYLES = {
+  'Đang lên kế hoạch': 'bg-slate-100 text-slate-700',
+  'Đang triển khai': 'bg-teal-50 text-teal-800',
+  'Thử nghiệm / Pilot': 'bg-indigo-50 text-indigo-800',
+  'Hoàn thành': 'bg-emerald-50 text-emerald-800',
+  'Tạm dừng': 'bg-amber-50 text-amber-900'
+};
 
-  container.innerHTML = (db.demos_products || []).map((prod, rowIndex) => {
-    const extraImgCount = Array.isArray(prod.extra_images) ? prod.extra_images.length : 0;
-    const extraVidCount = (Array.isArray(prod.extra_videos) ? prod.extra_videos.length : 0) + (prod.video_url && prod.video_url.trim() ? 1 : 0);
-    const extraLinkCount = Array.isArray(prod.extra_links) ? prod.extra_links.length : 0;
-    const thumb = prod.thumbnail_url && prod.thumbnail_url.trim() !== ''
-      ? prod.thumbnail_url
-      : `https://placehold.co/480x270/1e3d54/ffffff?text=${encodeURIComponent((prod.name || 'ANIE Demo').split(' ').slice(0, 3).join('+'))}`;
-    return `
-    <div onclick="openItemDetailModal('demos_products', ${rowIndex})"
-      class="emog-card cursor-pointer group rounded-2xl border border-slate-200/90 bg-white overflow-hidden flex flex-col justify-between hover:border-teal-600">
-      <div>
-        <div class="bg-slate-100/80 p-3 flex items-center justify-center border-b border-slate-200/70">
-          <div class="inline-flex items-center justify-center rounded-xl overflow-hidden bg-white shadow-sm">
-            <img src="${thumb}" alt="${prod.name || ''}" class="w-auto h-auto max-w-full max-h-40 object-contain block" onerror="this.src='https://placehold.co/480x270/1e3d54/ffffff?text=ANIE+Demo'" />
-          </div>
-        </div>
-        <div class="p-5 space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-teal-50 text-teal-800 border border-teal-200">${prod.phase || ''}</span>
-            <span class="text-[11px] font-bold text-[#1e3d54] group-hover:underline">Xem Demo ➔</span>
-          </div>
-          <h3 class="font-extrabold text-slate-900 group-hover:text-teal-800 text-base transition">${prod.name || ''}</h3>
-          <div class="text-xs font-semibold text-indigo-800">${prod.target_condition || ''}</div>
-          <p class="text-xs text-slate-600 leading-relaxed line-clamp-3">${prod.description || ''}</p>
-          ${renderCustomFieldsHTML('demos_products', prod, coreFields)}
-          ${renderInlineExtraVideosOnCard(prod)}
-        </div>
-      </div>
-      <div class="px-5 py-3.5 bg-slate-50/70 border-t border-slate-100 space-y-1 text-[11px]">
-        <div class="truncate"><strong class="text-slate-700">Tech:</strong> <span class="text-slate-500">${prod.tech_stack || ''}</span></div>
-        <div class="flex items-center justify-between pt-0.5 gap-2">
-          <span class="text-emerald-700 font-bold truncate">${prod.status || ''}</span>
-          ${extraImgCount + extraVidCount + extraLinkCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 font-bold shrink-0">${extraVidCount > 0 ? `🎬 ${extraVidCount} video` : `+${extraImgCount} ảnh / ${extraLinkCount} link`}</span>` : ''}
-        </div>
-      </div>
-    </div>
-  `}).join('');
+function getProjectProgress(prod) {
+  if (prod.progress === undefined || prod.progress === null || String(prod.progress).trim() === '') return null;
+  const n = Number(String(prod.progress).replace('%', ''));
+  return isNaN(n) ? null : Math.max(0, Math.min(100, Math.round(n)));
 }
 
-// 4. TEAM -> 5 Clean Role Groups & Live Counters
+function renderProjects() {
+  const container = document.getElementById('projectsContainer');
+  if (!container) return;
+
+  const searchEl = document.getElementById('projectSearch');
+  const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
+  const list = (db.demos_products || [])
+    .map((prod, rowIndex) => ({ prod, rowIndex }))
+    .filter(({ prod }) => !query || [prod.name, prod.target_condition, prod.project_status, prod.tech_stack, prod.description]
+      .some(v => v && String(v).toLowerCase().includes(query)));
+
+  container.innerHTML = list.map(({ prod, rowIndex }) => {
+    const name = prod.name || 'Dự án ANIE';
+    const fallback = `https://placehold.co/640x360/1e3d54/ffffff?text=${encodeURIComponent(name.split(' ').slice(0, 3).join(' '))}`;
+    const thumb = prod.thumbnail_url && prod.thumbnail_url.trim() !== '' ? prod.thumbnail_url : fallback;
+    const pct = getProjectProgress(prod);
+    const statusStyle = PROJECT_STATUS_STYLES[prod.project_status] || 'bg-slate-100 text-slate-700';
+    return `
+    <button type="button" onclick="openItemDetailModal('demos_products', ${rowIndex})"
+      class="group text-left rounded-2xl bg-white border border-slate-200/80 overflow-hidden flex flex-col hover:border-[#1e3d54]/40 hover:shadow-lg hover:-translate-y-1 transition duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
+      <div class="relative w-full aspect-video bg-slate-100 overflow-hidden">
+        <img src="${thumb}" alt="${name}" loading="lazy"
+             class="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500"
+             onerror="this.src='${fallback}'" />
+        ${prod.project_status ? `<span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[11px] font-bold shadow-sm ${statusStyle}">${prod.project_status}</span>` : ''}
+      </div>
+      <div class="p-5 sm:p-6 flex flex-col flex-1">
+        <h3 class="font-extrabold text-slate-900 text-sm sm:text-[15px] leading-snug group-hover:text-[#1e3d54] transition">${name}</h3>
+        ${prod.target_condition ? `<p class="mt-1 text-xs font-semibold text-teal-700">${prod.target_condition}</p>` : ''}
+        ${prod.description ? `<p class="mt-3 text-xs text-slate-600 leading-relaxed line-clamp-2">${prod.description}</p>` : ''}
+        <div class="mt-auto pt-4 space-y-3">
+          ${pct === null ? '' : `
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] font-semibold">
+              <span class="text-slate-400">Tiến độ</span>
+              <span class="text-[#1e3d54]">${pct}%</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden" role="progressbar" aria-label="Tiến độ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+              <div class="h-full rounded-full ${pct >= 100 ? 'bg-emerald-600' : 'bg-teal-600'}" style="width:${pct}%"></div>
+            </div>
+          </div>`}
+          <span class="block text-[11px] font-bold text-slate-400 group-hover:text-[#1e3d54] transition">Xem chi tiết dự án →</span>
+        </div>
+      </div>
+    </button>
+  `}).join('') || `<div class="col-span-full text-center py-12 text-sm text-slate-500">Không tìm thấy dự án phù hợp.</div>`;
+}
+
+// 3. TEAM -> One clean grid (role order kept for sorting, no group headings or counters)
+const PEOPLE_ROLE_ORDER = ['Core Leaders', 'Core Researchers', 'Master Students', 'Master Students - Year 2', 'Master Students - Year 1', 'Undergraduate Students', 'Alliance Cooperatives'];
+
 function renderPeople() {
-  const filterSelect = document.getElementById('peopleFilter');
   const container = document.getElementById('peopleContainer');
   if (!container) return;
 
-  const people = db.people || [];
-  const countLeads = people.filter(p => p.role_category === 'Core Leaders').length;
-  const countCore = people.filter(p => p.role_category === 'Core Researchers').length;
-  const countMasters = people.filter(p =>
-    p.role_category === 'Master Students' ||
-    p.role_category === 'Master Students - Year 2' ||
-    p.role_category === 'Master Students - Year 1'
-  ).length;
-  const countUndergrads = people.filter(p => p.role_category === 'Undergraduate Students').length;
-  const countAlliance = people.filter(p => p.role_category === 'Alliance Cooperatives').length;
+  const searchEl = document.getElementById('peopleSearch');
+  const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
+  const rank = p => { const i = PEOPLE_ROLE_ORDER.indexOf(p.role_category); return i === -1 ? PEOPLE_ROLE_ORDER.length : i; };
 
-  document.getElementById('countCoreLeaders').textContent = String(countLeads).padStart(2, '0');
-  document.getElementById('countCoreResearchers').textContent = String(countCore).padStart(2, '0');
-  document.getElementById('countMasters').textContent = String(countMasters).padStart(2, '0');
-  document.getElementById('countUndergrads').textContent = String(countUndergrads).padStart(2, '0');
-  document.getElementById('countAlliance').textContent = String(countAlliance).padStart(2, '0');
+  const list = (db.people || [])
+    .map((person, rowIndex) => ({ person, rowIndex }))
+    .filter(({ person }) => !query || [person.name, person.title, person.academic_rank, person.research_focus]
+      .some(v => v && String(v).toLowerCase().includes(query)))
+    .sort((a, b) => rank(a.person) - rank(b.person) || a.rowIndex - b.rowIndex);
 
-  const roleCol = (TABLE_SCHEMAS.people || []).find(c => c.name === 'role_category');
-  const roleOptions = (roleCol && Array.isArray(roleCol.options) && roleCol.options.length > 0)
-    ? roleCol.options
-    : ['Core Leaders', 'Core Researchers', 'Master Students', 'Undergraduate Students', 'Alliance Cooperatives'];
-
-  const currentFilter = filterSelect ? filterSelect.value || 'ALL' : 'ALL';
-  if (filterSelect) {
-    filterSelect.innerHTML = `<option value="ALL">All Roles</option>` +
-      roleOptions.map(opt => `<option value="${opt}" ${currentFilter === opt ? 'selected' : ''}>${opt}</option>`).join('');
-  }
-
-  const corePersonFields = ['avatar_url', 'name', 'role_category', 'title', 'academic_rank', 'research_focus', 'email', 'bio'];
-  const indexedPeople = people.map((person, rowIndex) => ({ person, rowIndex }));
-  let html = '';
-
-  roleOptions.forEach((opt, idx) => {
-    if (currentFilter !== 'ALL' && currentFilter !== opt) return;
-    const members = indexedPeople.filter(({ person }) =>
-      opt === 'Master Students'
-        ? (person.role_category === 'Master Students' || person.role_category === 'Master Students - Year 2' || person.role_category === 'Master Students - Year 1')
-        : person.role_category === opt
-    );
-    if (members.length === 0) return;
-
-    const isLeader = opt === 'Core Leaders';
-    html += `
-      <div class="space-y-3.5">
-        <div class="flex items-center justify-between border-l-4 ${isLeader ? 'border-[#1e3d54]' : 'border-teal-600'} pl-3">
-          <h3 class="text-base font-extrabold text-slate-900">${idx + 1}. ${opt}</h3>
-          <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">${members.length}</span>
-        </div>
-        <div class="grid grid-cols-1 ${isLeader ? 'md:grid-cols-2' : 'md:grid-cols-3'} gap-4">
-          ${members.map(({ person, rowIndex }) => {
-            const displayName = person.name || 'Thành viên ANIE';
-            const defaultPlaceholder = `https://placehold.co/240x240/1e3d54/ffffff?text=${encodeURIComponent(displayName.split(' ').slice(0, 2).join('+'))}`;
-            const imgSrc = (person.avatar_url && person.avatar_url.trim() !== '') ? person.avatar_url : defaultPlaceholder;
-            const mediaCount = (Array.isArray(person.extra_images) ? person.extra_images.length : 0) +
-                               (Array.isArray(person.extra_videos) ? person.extra_videos.length : 0) +
-                               (Array.isArray(person.extra_links) ? person.extra_links.length : 0);
-            return `
-            <div onclick="openItemDetailModal('people', ${rowIndex})"
-              class="emog-card cursor-pointer group rounded-2xl border ${isLeader ? 'border-slate-300 bg-slate-50/60 p-5' : 'border-slate-200/90 bg-white p-4'} flex flex-col justify-between hover:border-[#1e3d54]">
-              <div>
-                <div class="flex items-center gap-4">
-                  <div class="inline-flex items-center justify-center rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0 shadow-sm">
-                    <img src="${imgSrc}" alt="${displayName}" class="w-auto h-auto ${isLeader ? 'max-w-[104px] max-h-[96px]' : 'max-w-[88px] max-h-[84px]'} object-contain block" onerror="this.src='https://placehold.co/240x240/1e3d54/ffffff?text=ANIE'" />
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <h4 class="font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm leading-snug transition">${displayName}</h4>
-                    <div class="text-xs font-semibold text-teal-700 mt-0.5">${person.title || ''}</div>
-                    <div class="text-[11px] text-slate-500 mt-0.5">${person.academic_rank || ''}</div>
-                  </div>
-                </div>
-                ${person.research_focus ? `
-                <div class="mt-3 text-xs text-slate-600 bg-white p-2.5 rounded-xl border border-slate-200/70 line-clamp-2">
-                  ${person.research_focus}
-                </div>` : ''}
-                ${renderCustomFieldsHTML('people', person, corePersonFields)}
-                ${renderInlineExtraVideosOnCard(person)}
-              </div>
-              <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                <span class="font-mono truncate">${person.email || ''}</span>
-                <span class="font-bold text-[#1e3d54] group-hover:underline shrink-0">Chi tiết ${mediaCount > 0 ? `(+${mediaCount})` : ''} ➔</span>
-              </div>
-            </div>
-          `}).join('')}
-        </div>
-      </div>
-    `;
-  });
-
-  container.innerHTML = html || `<div class="text-center py-10 text-xs text-slate-500">Không có nhân sự nào trong phân nhóm này.</div>`;
-}
-
-// 5. NEWS -> Lab Updates, Experiments & Milestones
-function renderNews() {
-  const container = document.getElementById('newsContainer');
-  const filterSelect = document.getElementById('newsFilter');
-  if (!container) return;
-
-  const indexed = (db.news_collaboration || []).map((item, rowIndex) => ({ item, rowIndex }));
-  const newsItems = indexed.filter(({ item }) => item.entry_type !== 'Partner Institution');
-  const currentVal = filterSelect ? filterSelect.value : 'ALL';
-  const types = ['Experiment Update', 'Project Milestone', 'Seminar & Event'];
-  if (filterSelect) {
-    filterSelect.innerHTML = `<option value="ALL">Tất cả tin tức</option>` +
-      types.map(t => `<option value="${t}" ${currentVal === t ? 'selected' : ''}>${t}</option>`).join('');
-  }
-
-  const filtered = newsItems.filter(({ item }) => currentVal === 'ALL' || item.entry_type === currentVal);
-  const coreFields = ['cover_url', 'title', 'entry_type', 'date_or_spec', 'summary', 'content'];
-
-  container.innerHTML = filtered.map(({ item, rowIndex }) => {
-    const thumb = item.cover_url && item.cover_url.trim() !== ''
-      ? item.cover_url
-      : `https://placehold.co/480x270/1e3d54/ffffff?text=${encodeURIComponent(item.entry_type || 'ANIE+News')}`;
-    const mediaCount = (Array.isArray(item.extra_images) ? item.extra_images.length : 0) +
-                       (Array.isArray(item.extra_videos) ? item.extra_videos.length : 0) +
-                       (Array.isArray(item.extra_links) ? item.extra_links.length : 0);
+  container.innerHTML = list.map(({ person, rowIndex }) => {
+    const displayName = person.name || 'Thành viên ANIE';
+    const initials = displayName.split(' ').filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase();
+    const fallback = `https://placehold.co/240x240/1e3d54/ffffff?text=${encodeURIComponent(initials || 'ANIE')}`;
+    const imgSrc = person.avatar_url && person.avatar_url.trim() !== '' ? person.avatar_url : fallback;
     return `
-    <div onclick="openItemDetailModal('news_collaboration', ${rowIndex})"
-      class="emog-card cursor-pointer group rounded-2xl border border-slate-200/90 bg-white overflow-hidden flex flex-col justify-between hover:border-[#1e3d54]">
-      <div>
-        <div class="bg-slate-100/80 p-3 flex items-center justify-center border-b border-slate-200/70">
-          <div class="inline-flex items-center justify-center rounded-xl overflow-hidden bg-white shadow-sm">
-            <img src="${thumb}" alt="${item.title || ''}" class="w-auto h-auto max-w-full max-h-40 object-contain block" onerror="this.src='https://placehold.co/480x270/1e3d54/ffffff?text=ANIE+News'" />
-          </div>
-        </div>
-        <div class="p-5 space-y-2">
-          <div class="flex items-center justify-between gap-2 text-[11px]">
-            <span class="px-2.5 py-0.5 rounded-full font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${item.entry_type || ''}</span>
-            <span class="text-slate-500 font-semibold">${item.date_or_spec || ''}</span>
-          </div>
-          <h3 class="font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm sm:text-base leading-snug transition">${item.title || ''}</h3>
-          <p class="text-xs text-slate-600 leading-relaxed line-clamp-3">${item.summary || ''}</p>
-          ${renderCustomFieldsHTML('news_collaboration', item, coreFields)}
-          ${renderInlineExtraVideosOnCard(item)}
-        </div>
-      </div>
-      <div class="px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between text-[11px]">
-        <span class="text-slate-400">ANIE Research Group</span>
-        <span class="font-bold text-[#1e3d54] group-hover:underline">Đọc chi tiết ${mediaCount > 0 ? `(+${mediaCount})` : ''} ➔</span>
-      </div>
-    </div>
-  `}).join('') || `<div class="col-span-full text-center py-10 text-xs text-slate-500">Chưa có tin tức nào trong phân mục này.</div>`;
+    <button type="button" onclick="openItemDetailModal('people', ${rowIndex})"
+      class="group text-center rounded-2xl bg-white border border-slate-200/80 p-5 sm:p-6 flex flex-col items-center hover:border-[#1e3d54]/40 hover:shadow-lg hover:-translate-y-1 transition duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
+      <img src="${imgSrc}" alt="${displayName}" loading="lazy"
+           class="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover ring-4 ring-slate-100 group-hover:ring-teal-100 transition"
+           onerror="this.src='${fallback}'" />
+      <h3 class="mt-4 font-extrabold text-slate-900 text-sm sm:text-[15px] leading-snug group-hover:text-[#1e3d54] transition">${displayName}</h3>
+      ${person.title ? `<p class="mt-1 text-xs font-semibold text-teal-700">${person.title}</p>` : ''}
+      ${person.academic_rank ? `<p class="mt-0.5 text-[11px] text-slate-500">${person.academic_rank}</p>` : ''}
+      ${person.research_focus ? `<p class="mt-3 text-xs text-slate-600 leading-relaxed line-clamp-2">${person.research_focus}</p>` : ''}
+      <span class="mt-4 text-[11px] font-bold text-slate-400 group-hover:text-[#1e3d54] transition">Xem hồ sơ →</span>
+    </button>
+  `}).join('') || `<div class="col-span-full text-center py-12 text-sm text-slate-500">Không tìm thấy thành viên phù hợp.</div>`;
 }
 
-// 6. COLLABORATION (Shown inside Contact drawer)
+// 4. COLLABORATION (Shown inside Contact drawer)
 function renderCollaboration() {
   const container = document.getElementById('networkingPartnersContainer');
   if (!container) return;
@@ -1254,16 +1175,15 @@ function renderCollaboration() {
 // ==========================================
 function switchSection(sectionKey) {
   document.querySelectorAll('.emog-nav-btn').forEach(btn => btn.classList.remove('active-nav'));
-  const activeBtn = document.getElementById('nav-' + sectionKey);
+  const activeBtn = document.getElementById('nav-' + (sectionKey === 'demo' ? 'projects' : sectionKey));
   if (activeBtn) activeBtn.classList.add('active-nav');
 
   const map = {
     home: 'sec-home',
-    resources: 'sec-resources',
     publications: 'sec-publications',
-    demo: 'sec-demo',
+    projects: 'sec-projects',
+    demo: 'sec-projects', // old links / bookmarks
     teams: 'sec-teams',
-    news: 'sec-news',
     contact: 'sec-contact'
   };
 
@@ -1331,10 +1251,9 @@ function renderCMSTableCountCards() {
   if (!container) return;
   const meta = [
     { key: 'people', label: 'people', desc: 'Team (Nhân sự)' },
-    { key: 'resources', label: 'resources', desc: 'Resources (Dữ liệu & TB)' },
     { key: 'publications', label: 'publications', desc: 'Publications (Công bố)' },
-    { key: 'demos_products', label: 'demos_products', desc: 'Demo (Hệ thống)' },
-    { key: 'news_collaboration', label: 'news_collaboration', desc: 'News & Đối tác' }
+    { key: 'demos_products', label: 'demos_products', desc: 'Projects (Dự án con)' },
+    { key: 'news_collaboration', label: 'news_collaboration', desc: 'Đối tác (Partners)' }
   ];
   container.innerHTML = meta.map(m => `
     <button onclick="selectCMSTable('${m.key}')" class="text-left p-3.5 rounded-xl border ${currentCMSTable === m.key ? 'border-2 border-indigo-900 bg-indigo-50/60' : 'border-slate-200 bg-white'} hover:border-indigo-400 transition">
@@ -1626,7 +1545,7 @@ function openItemDetailModal(tableName, rowIndex) {
 
   const schema = (TABLE_SCHEMAS[tableName] || []).filter(col => col.name.toLowerCase() !== 'id');
   const titleVal = record.name || record.title || record.item_name || 'Chi tiết bản ghi';
-  const badgeVal = record.role_category || record.category || record.pub_type || record.resource_type || record.entry_type || record.phase || tableName;
+  const badgeVal = record.role_category || record.category || record.pub_type || record.resource_type || record.entry_type || record.project_status || record.phase || tableName;
 
   document.getElementById('detailModalTitle').textContent = titleVal;
   document.getElementById('detailModalCategoryBadge').textContent = badgeVal;

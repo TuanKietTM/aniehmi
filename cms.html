@@ -135,59 +135,78 @@
             </div>
         </div>
 
-        <!-- Header Right Logos Customizer (Supports both File Upload & Direct URL + Server API) -->
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col gap-4 text-xs">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <div class="font-extrabold text-slate-900 text-sm">Quản lý 02 Logo Đơn vị bên phải Header (FIT & UET)</div>
-                    <p class="text-slate-500 mt-0.5">Tải trực tiếp file ảnh từ máy tính HOẶC dán đường dẫn URL ảnh vào ô bên dưới (tự động giữ nguyên tỉ lệ gốc).</p>
-                </div>
-                <div id="logoFeedbackBanner" class="hidden px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs"></div>
+        <!-- Contact & Footer settings: contact info (cms_settings 'contact_info') + the 2 institutional logos (logo1_url / logo2_url) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col gap-5 text-xs">
+            <div>
+                <div class="font-extrabold text-slate-900 text-sm">Thông tin Liên hệ (Contact &amp; Footer)</div>
+                <p class="text-slate-500 mt-0.5">Email, website, Facebook, địa chỉ, bản đồ và 02 logo đơn vị hiển thị ở mục Contact và chân trang.</p>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <!-- Logo 1 Input -->
-                <div class="flex flex-col gap-2">
-                    <label class="font-semibold text-slate-700">Logo 1 (FIT)</label>
-                    <div class="flex gap-2 items-center">
-                        <img id="logo1Preview" src="https://placehold.co/40x40/e2e8f0/64748b?text=Logo1"
-                             class="w-10 h-10 object-contain rounded border border-slate-200" />
-                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-white font-semibold cursor-pointer text-xs">
-                            <span>📁 Tải ảnh</span>
-                            <input type="file" accept="image/*" class="hidden" onchange="uploadHeaderLogo(this, 1)" />
-                        </label>
-                    </div>
-                    <input type="text" id="logo1UrlInput" placeholder="Hoặc dán link URL ảnh logo 1..."
-                           class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-[11px]"
-                           oninput="previewLogoUrl(1)" />
-                    <button type="button" onclick="saveLogoUrl(1)"
-                            class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs w-fit">
-                        Lưu URL Logo 1
-                    </button>
+
+            <!-- 1. Contact details -->
+            <form id="contactInfoForm" onsubmit="saveContactInfo(event)" class="flex flex-col gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="font-bold text-slate-800">1. Thông tin liên hệ <span class="font-normal text-slate-500">– để trống một link để ẩn nút tương ứng.</span></div>
+                    <div id="contactInfoFeedback" class="hidden"></div>
                 </div>
-                <!-- Logo 2 Input -->
-                <div class="flex flex-col gap-2">
-                    <label class="font-semibold text-slate-700">Logo 2 (UET)</label>
-                    <div class="flex gap-2 items-center">
-                        <img id="logo2Preview" src="https://placehold.co/40x40/e2e8f0/64748b?text=Logo2"
-                             class="w-10 h-10 object-contain rounded border border-slate-200" />
-                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-white font-semibold cursor-pointer text-xs">
-                            <span>📁 Tải ảnh</span>
-                            <input type="file" accept="image/*" class="hidden" onchange="uploadHeaderLogo(this, 2)" />
-                        </label>
-                    </div>
-                    <input type="text" id="logo2UrlInput" placeholder="Hoặc dán link URL ảnh logo 2..."
-                           class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-[11px]"
-                           oninput="previewLogoUrl(2)" />
-                    <button type="button" onclick="saveLogoUrl(2)"
-                            class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs w-fit">
-                        Lưu URL Logo 2
-                    </button>
+                <div id="contactInfoFields" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="submit" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Lưu thông tin liên hệ</button>
+                    <button type="button" onclick="if (confirm('Khôi phục thông tin liên hệ mặc định?')) saveContactInfo(null, true)"
+                            class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">Khôi phục mặc định</button>
                 </div>
+            </form>
+
+            <!-- 2. Institutional logos (file upload or direct URL, saved via the logo API) -->
+            <div class="flex flex-col gap-4 pt-4 border-t border-slate-200">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="font-bold text-slate-800">2. Logo đơn vị ở chân trang <span class="font-normal text-slate-500">– tải file ảnh từ máy HOẶC dán link URL ảnh (giữ nguyên tỉ lệ gốc).</span></div>
+                    <div id="logoFeedbackBanner" class="hidden px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs"></div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Logo 1 Input -->
+                    <div class="flex flex-col gap-2">
+                        <label class="font-semibold text-slate-700">Logo 1 (FIT – VNU-UET)</label>
+                        <div class="flex gap-2 items-center">
+                            <img id="logo1Preview" src="https://placehold.co/40x40/e2e8f0/64748b?text=Logo1"
+                                 class="w-10 h-10 object-contain rounded border border-slate-200" />
+                            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-white font-semibold cursor-pointer text-xs">
+                                <span>📁 Tải ảnh</span>
+                                <input type="file" accept="image/*" class="hidden" onchange="uploadHeaderLogo(this, 1)" />
+                            </label>
+                        </div>
+                        <input type="text" id="logo1UrlInput" placeholder="Hoặc dán link URL ảnh logo 1..."
+                               class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-[11px]"
+                               oninput="previewLogoUrl(1)" />
+                        <button type="button" onclick="saveLogoUrl(1)"
+                                class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs w-fit">
+                            Lưu URL Logo 1
+                        </button>
+                    </div>
+                    <!-- Logo 2 Input -->
+                    <div class="flex flex-col gap-2">
+                        <label class="font-semibold text-slate-700">Logo 2 (UET)</label>
+                        <div class="flex gap-2 items-center">
+                            <img id="logo2Preview" src="https://placehold.co/40x40/e2e8f0/64748b?text=Logo2"
+                                 class="w-10 h-10 object-contain rounded border border-slate-200" />
+                            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-white font-semibold cursor-pointer text-xs">
+                                <span>📁 Tải ảnh</span>
+                                <input type="file" accept="image/*" class="hidden" onchange="uploadHeaderLogo(this, 2)" />
+                            </label>
+                        </div>
+                        <input type="text" id="logo2UrlInput" placeholder="Hoặc dán link URL ảnh logo 2..."
+                               class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-[11px]"
+                               oninput="previewLogoUrl(2)" />
+                        <button type="button" onclick="saveLogoUrl(2)"
+                                class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs w-fit">
+                            Lưu URL Logo 2
+                        </button>
+                    </div>
+                </div>
+                <button type="button" onclick="resetHeaderLogos()"
+                        class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold w-fit">
+                    Khôi phục Logo mặc định
+                </button>
             </div>
-            <button type="button" onclick="resetHeaderLogos()"
-                    class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold w-fit">
-                Khôi phục Logo mặc định
-            </button>
         </div>
 
         <!-- Database Quick Stats Strip (5 Tables) -->
@@ -199,10 +218,9 @@
             <div class="bg-slate-50 px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap gap-1.5 text-xs font-bold">
                     <button onclick="selectCMSTable('people')" id="cms-tab-people" class="cms-tab px-3.5 py-2 rounded-lg bg-indigo-900 text-white">1. people (Team)</button>
-                    <button onclick="selectCMSTable('resources')" id="cms-tab-resources" class="cms-tab px-3.5 py-2 rounded-lg bg-white text-slate-700 border border-slate-300">2. resources (Resources)</button>
-                    <button onclick="selectCMSTable('publications')" id="cms-tab-publications" class="cms-tab px-3.5 py-2 rounded-lg bg-white text-slate-700 border border-slate-300">3. publications (Publications)</button>
-                    <button onclick="selectCMSTable('demos_products')" id="cms-tab-demos_products" class="cms-tab px-3.5 py-2 rounded-lg bg-white text-slate-700 border border-slate-300">4. demos_products (Demo)</button>
-                    <button onclick="selectCMSTable('news_collaboration')" id="cms-tab-news_collaboration" class="cms-tab px-3.5 py-2 rounded-lg bg-white text-slate-700 border border-slate-300">5. news_collaboration (News & Đối tác)</button>
+                    <button onclick="selectCMSTable('publications')" id="cms-tab-publications" class="cms-tab px-3.5 py-2 rounded-lg bg-white text-slate-700 border border-slate-300">2. publications (Publications)</button>
+                    <button onclick="selectCMSTable('demos_products')" id="cms-tab-demos_products" class="cms-tab px-3.5 py-2 rounded-lg bg-white text-slate-700 border border-slate-300">3. demos_products (Projects)</button>
+                    <button onclick="selectCMSTable('news_collaboration')" id="cms-tab-news_collaboration" class="cms-tab px-3.5 py-2 rounded-lg bg-white text-slate-700 border border-slate-300">4. news_collaboration (Đối tác)</button>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 text-xs">
