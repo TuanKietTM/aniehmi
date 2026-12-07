@@ -909,7 +909,13 @@ function applyContactInfo() {
     'data-c-text': (el, k) => { el.textContent = info[k] || ''; return info[k]; },
     'data-c-href': (el, k) => { const u = safeHttpUrl(info[k]); el.href = u || '#'; return u; },
     'data-c-url-text': (el, k) => { const u = safeHttpUrl(info[k]); el.textContent = u ? shortUrl(u) : ''; return u; },
-    'data-c-mailto': (el, k) => { el.href = info[k] ? 'mailto:' + info[k] : '#'; return info[k]; },
+    // Open Gmail's compose window in a new tab: mailto: does nothing on machines without a default mail app
+    'data-c-compose': (el, k) => {
+      el.href = info[k] ? 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(info[k]) : '#';
+      el.target = '_blank';
+      el.rel = 'noopener noreferrer';
+      return info[k];
+    },
     'data-c-email-text': (el, k) => { el.textContent = (info[k] || '').replace('@', '(@)'); return info[k]; },
     'data-c-map-link': el => { el.href = mapQ ? 'https://maps.google.com/?q=' + mapQ : '#'; return mapQ; },
     'data-c-map-embed': el => {
