@@ -1,0 +1,41 @@
+# ANIE-HMI + MariaDB 11.4 LTS
+#   Chạy cả hai:        docker compose up -d --build      → http://localhost:3000 và /cms
+#   Chỉ database (dev):  docker compose up -d mariadb      → rồi npm run dev trên máy
+# Giá trị lấy từ file .env cạnh file này (docker compose tự đọc). Cần đặt CMS_ADMIN_EMAIL / CMS_ADMIN_PASSWORD để có tài khoản admin.
+services:
+  mariadb:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-root_dev_password}
+      MARIADB_DATABASE: anie_cms
+      MARIADB_USER: anie
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-anie_dev_password}
+    command: --max-allowed-packet=64M --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build: .
+    image: anie-hmi:latest
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://anie:${MARIADB_PASSWORD:-anie_dev_password}@mariadb:3306/anie_cms
+      CMS_ADMIN_EMAIL: ${CMS_ADMIN_EMAIL:-}
+      CMS_ADMIN_PASSWORD: ${CMS_ADMIN_PASSWORD:-}
+      CMS_SECRET: ${CMS_SECRET:-}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+volumes:
+  mariadb_data:
