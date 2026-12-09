@@ -2,10 +2,11 @@
 node_modules/
 
 # Biến môi trường, mật khẩu, token (CMS_*, DB_*, DATABASE_URL, MARIADB_*)
-# .env.example chỉ chứa giá trị mẫu nên vẫn được commit
+# Chỉ các file *.example (giá trị mẫu, không có mật khẩu thật) được commit
 .env*
 *.env
 !.env.example
+!.env.*.example
 
 # Khóa, chứng chỉ (kể cả CA/TLS của MariaDB), file credentials
 *.pem
@@ -18,6 +19,10 @@ id_rsa*
 id_ed25519*
 credentials*.json
 secrets*.json
+secrets/
+.secrets/
+.my.cnf
+.mylogin.cnf
 
 # Database (chứa tài khoản thành viên, hash mật khẩu, thông tin đăng ký hợp tác)
 data/
@@ -27,12 +32,25 @@ data/
 *.sqlite3
 *.sql
 *.sql.gz
+*.sql.bz2
+*.sql.xz
+*.sql.zst
+*.sql.zip
 *.dump
+
+# File thô của MariaDB/InnoDB nếu lỡ trỏ volume vào thư mục dự án
+*.ibd
+*.frm
+ibdata*
+ib_logfile*
+aria_log*
+mysql-bin.*
 
 # MariaDB / Docker: dữ liệu volume bind-mount, cấu hình ghi đè cục bộ, ảnh image xuất ra
 mariadb_data/
 mariadb-data/
 mysql/
+docker-compose.local.yml
 docker-compose.override.yml
 docker-compose.override.yaml
 compose.override.yml
