@@ -7,8 +7,10 @@ node_modules/
 *.env
 !.env.example
 
-# Khóa, chứng chỉ, file credentials
+# Khóa, chứng chỉ (kể cả CA/TLS của MariaDB), file credentials
 *.pem
+*.crt
+*.cer
 *.key
 *.p12
 *.pfx
@@ -26,6 +28,21 @@ data/
 *.sql
 *.sql.gz
 *.dump
+
+# MariaDB / Docker: dữ liệu volume bind-mount, cấu hình ghi đè cục bộ, ảnh image xuất ra
+mariadb_data/
+mariadb-data/
+mysql/
+docker-compose.override.yml
+docker-compose.override.yaml
+compose.override.yml
+compose.override.yaml
+*.tar
+*.tar.gz
+*.tgz
+
+# Dữ liệu/khóa của Turso cũ (chỉ dùng khi chuyển dữ liệu)
+.turso/
 
 # File người dùng tải lên
 uploads/
