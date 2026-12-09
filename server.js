@@ -1,14 +1,14 @@
 /**
  * ANIE-HMI Server – Backend API for CMS data synchronization
  * 
- * All CMS data is stored in SQLite (anie_cms.db) so that:
+ * All CMS data is stored in MariaDB 11.4 LTS so that:
  * - Admin changes on CMS are persisted on the server
  * - All client Showcase instances fetch the same data
  * - Any browser/machine sees the latest data
  */
 
 const express = require('express');
-const { createClient } = require('@libsql/client');
+const mysql = require('mysql2/promise');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
@@ -28,7 +28,7 @@ app.use(express.json({ limit: '10mb' })); // large for base64 images
 // Behind Render's proxy: needed for correct client IPs (rate limiting)
 app.set('trust proxy', 1);
 
-// Serve ONLY the front-end files (never the whole project folder: it holds server.js, the SQLite DB, ...)
+// Serve ONLY the front-end files (never the whole project folder: it holds server.js, .env, ...)
 const PAGE_FILES = { '/': 'index.html', '/index.html': 'index.html', '/cms': 'cms.html', '/cms.html': 'cms.html' };
 const ASSET_FILES = ['app.js', 'style.css'];
 for (const [route, file] of Object.entries(PAGE_FILES)) {
@@ -123,94 +123,130 @@ function convertToHLS(inputPath, outDir) {
   });
 }
 
-// ── Turso / LibSQL Setup ──────────────────────────────────
-let db;
-const TURSO_DATABASE_URL = process.env.TURSO_DATABASE_URL;
-const TURSO_AUTH_TOKEN = process.env.TURSO_AUTH_TOKEN;
-let DB_PATH = '';
-
-if (TURSO_DATABASE_URL && TURSO_AUTH_TOKEN) {
-  console.log('[INFO] Connecting to Turso cloud database...');
-  db = createClient({
-    url: TURSO_DATABASE_URL,
-    authToken: TURSO_AUTH_TOKEN
-  });
-  DB_PATH = 'Turso Cloud Database';
-} else {
-  console.log('[INFO] Using local SQLite database for development...');
-  const DATA_DIR = path.join(__dirname, 'data');
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  DB_PATH = path.join(DATA_DIR, 'anie_cms.db');
-  db = createClient({ url: `file:${DB_PATH}` });
-  db.execute('PRAGMA journal_mode = WAL');
-  db.execute('PRAGMA foreign_keys = ON');
+// ── MariaDB 11.4 LTS Setup ────────────────────────────────
+// Connection: DATABASE_URL=mysql://user:pass@host:3306/anie_cms
+//         or DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME (+ DB_SSL=true for TLS)
+function mariaDbConfig() {
+  const common = {
+    charset: 'utf8mb4',
+    waitForConnections: true,
+    connectionLimit: Number(process.env.DB_POOL_SIZE) || 10,
+    supportBigNumbers: true,   // COUNT(*) etc. come back as JS numbers
+    dateStrings: true
+  };
+  const ssl = /^(1|true|yes)$/i.test(process.env.DB_SSL || '') ? { rejectUnauthorized: true } : undefined;
+  if (process.env.DATABASE_URL) {
+    const u = new URL(process.env.DATABASE_URL);
+    return {
+      ...common,
+      host: u.hostname,
+      port: Number(u.port) || 3306,
+      user: decodeURIComponent(u.username),
+      password: decodeURIComponent(u.password),
+      database: decodeURIComponent(u.pathname.replace(/^\//, '')),
+      ssl: ssl || (u.searchParams.get('ssl') === 'true' ? { rejectUnauthorized: true } : undefined)
+    };
+  }
+  return {
+    ...common,
+    host: process.env.DB_HOST || '127.0.0.1',
+    port: Number(process.env.DB_PORT) || 3306,
+    user: process.env.DB_USER || 'anie',
+    password: process.env.DB_PASSWORD || '',
+    database: process.env.DB_NAME || 'anie_cms',
+    ssl
+  };
 }
 
-// Create the tables that store CMS data as JSON blobs
-// Each "table" in the CMS maps to a row here: table_name → json data
-db.execute(`
-  CREATE TABLE IF NOT EXISTS cms_data (
-    table_name TEXT PRIMARY KEY,
-    data       TEXT NOT NULL DEFAULT '[]'
-  );
-`);
-db.execute(`
-  CREATE TABLE IF NOT EXISTS cms_schemas (
-    table_name TEXT PRIMARY KEY,
-    schema     TEXT NOT NULL DEFAULT '[]'
-  );
-`);
-// Small uploaded files (logos) as BLOB so they survive Render's ephemeral disk
-db.execute(`
-  CREATE TABLE IF NOT EXISTS cms_files (
-    file_name    TEXT PRIMARY KEY,
-    content_type TEXT NOT NULL,
-    data         BLOB NOT NULL
-  );
-`);
-// HLS playlists + segments (BLOB) so videos survive Render's ephemeral disk
-db.execute(`
-  CREATE TABLE IF NOT EXISTS cms_videos (
-    video_id     TEXT NOT NULL,
-    file_name    TEXT NOT NULL,
-    content_type TEXT NOT NULL,
-    data         BLOB NOT NULL,
-    PRIMARY KEY (video_id, file_name)
-  );
-`);
-db.execute(`
-  CREATE TABLE IF NOT EXISTS cms_settings (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL DEFAULT ''
-  );
-`);
+const dbConfig = mariaDbConfig();
+const pool = mysql.createPool(dbConfig);
+const DB_LABEL = `MariaDB ${dbConfig.user}@${dbConfig.host}:${dbConfig.port}/${dbConfig.database}`;
+
+// Runs one statement and returns { rows, rowsAffected } (the shape the routes below use).
+// Statements with parameters use the binary protocol so BLOBs are not hex-encoded.
+async function runSql(sql, args = []) {
+  const [result] = args.length ? await pool.execute(sql, args) : await pool.query(sql);
+  return Array.isArray(result)
+    ? { rows: result, rowsAffected: result.length }
+    : { rows: [], rowsAffected: result.affectedRows };
+}
+
+// CMS data lives in JSON blobs: each CMS "table" is one row (table_name → JSON).
+// `key` and `schema` are reserved words in MariaDB, so they are always back-quoted.
+const TABLE_OPTIONS = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+const SCHEMA_SQL = [
+  `CREATE TABLE IF NOT EXISTS cms_data (
+     table_name VARCHAR(191) NOT NULL PRIMARY KEY,
+     data       LONGTEXT     NOT NULL DEFAULT '[]'
+   ) ${TABLE_OPTIONS}`,
+  `CREATE TABLE IF NOT EXISTS cms_schemas (
+     table_name VARCHAR(191) NOT NULL PRIMARY KEY,
+     \`schema\`   LONGTEXT     NOT NULL DEFAULT '[]'
+   ) ${TABLE_OPTIONS}`,
+  // Small uploaded files (logos)
+  `CREATE TABLE IF NOT EXISTS cms_files (
+     file_name    VARCHAR(191) NOT NULL PRIMARY KEY,
+     content_type VARCHAR(191) NOT NULL,
+     data         LONGBLOB     NOT NULL
+   ) ${TABLE_OPTIONS}`,
+  // HLS playlists + segments
+  `CREATE TABLE IF NOT EXISTS cms_videos (
+     video_id     VARCHAR(64)  NOT NULL,
+     file_name    VARCHAR(191) NOT NULL,
+     content_type VARCHAR(191) NOT NULL,
+     data         LONGBLOB     NOT NULL,
+     PRIMARY KEY (video_id, file_name)
+   ) ${TABLE_OPTIONS}`,
+  // Public settings (returned by GET /api/data)
+  `CREATE TABLE IF NOT EXISTS cms_settings (
+     \`key\`   VARCHAR(191) NOT NULL PRIMARY KEY,
+     value   LONGTEXT     NOT NULL DEFAULT ''
+   ) ${TABLE_OPTIONS}`,
+  // Member accounts. Roles: admin | member.  Status: pending | approved | rejected.
+  `CREATE TABLE IF NOT EXISTS cms_users (
+     id            VARCHAR(64)  NOT NULL PRIMARY KEY,
+     email         VARCHAR(191) NOT NULL UNIQUE,
+     name          VARCHAR(255) NOT NULL,
+     password_hash VARCHAR(255) NOT NULL,
+     role          VARCHAR(20)  NOT NULL DEFAULT 'member',
+     status        VARCHAR(20)  NOT NULL DEFAULT 'pending',
+     created_at    VARCHAR(40)  NOT NULL
+   ) ${TABLE_OPTIONS}`,
+  // Kept out of cms_settings because GET /api/data returns every setting publicly
+  `CREATE TABLE IF NOT EXISTS cms_secrets (
+     \`key\`   VARCHAR(191) NOT NULL PRIMARY KEY,
+     value   TEXT         NOT NULL
+   ) ${TABLE_OPTIONS}`
+];
+
+const schemaReady = (async () => {
+  for (const sql of SCHEMA_SQL) await runSql(sql);
+  const [[ver]] = await pool.query('SELECT VERSION() AS v');
+  console.log(`[INFO] Connected to ${DB_LABEL} (server ${ver.v})`);
+})();
+schemaReady.catch((err) => {
+  console.error(`[FATAL] Cannot initialise ${DB_LABEL}: ${err.message}`);
+  process.exit(1);
+});
+
+// Every query waits until the tables exist. Accepts db.execute(sql, args) or db.execute({ sql, args }).
+const db = {
+  async execute(query, args) {
+    const sql = typeof query === 'string' ? query : query.sql;
+    const params = (typeof query === 'string' ? args : query.args) || [];
+    await schemaReady;
+    return runSql(sql, params);
+  }
+};
 
 // ── Member accounts (register → admin approval → login) ───
 // Roles: admin | member.  Status: pending | approved | rejected.
-// The first admin comes from CMS_ADMIN_EMAIL + CMS_ADMIN_PASSWORD (set them on Render).
+// The first admin comes from CMS_ADMIN_EMAIL + CMS_ADMIN_PASSWORD (environment variables).
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const authReady = (async () => {
-  await db.execute(`
-    CREATE TABLE IF NOT EXISTS cms_users (
-      id            TEXT PRIMARY KEY,
-      email         TEXT NOT NULL UNIQUE,
-      name          TEXT NOT NULL,
-      password_hash TEXT NOT NULL,
-      role          TEXT NOT NULL DEFAULT 'member',
-      status        TEXT NOT NULL DEFAULT 'pending',
-      created_at    TEXT NOT NULL
-    );
-  `);
-  // Kept out of cms_settings because GET /api/data returns every setting publicly
-  await db.execute(`
-    CREATE TABLE IF NOT EXISTS cms_secrets (
-      key   TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    );
-  `);
-
+  await schemaReady;
   const adminEmail = (process.env.CMS_ADMIN_EMAIL || '').trim().toLowerCase();
   const adminPassword = process.env.CMS_ADMIN_PASSWORD || '';
   if (adminEmail && adminPassword.length >= 8) {
@@ -256,11 +292,11 @@ function getAuthSecret() {
   if (!secretPromise) {
     secretPromise = (async () => {
       await authReady;
-      const r = await db.execute("SELECT value FROM cms_secrets WHERE key = 'token_secret'");
+      const r = await db.execute("SELECT value FROM cms_secrets WHERE `key` = 'token_secret'");
       if (r.rows.length) return r.rows[0].value;
       const secret = crypto.randomBytes(32).toString('hex');
-      await db.execute({ sql: "INSERT OR IGNORE INTO cms_secrets (key, value) VALUES ('token_secret', ?)", args: [secret] });
-      const again = await db.execute("SELECT value FROM cms_secrets WHERE key = 'token_secret'");
+      await db.execute({ sql: "INSERT IGNORE INTO cms_secrets (`key`, value) VALUES ('token_secret', ?)", args: [secret] });
+      const again = await db.execute("SELECT value FROM cms_secrets WHERE `key` = 'token_secret'");
       return again.rows[0].value;
     })();
   }
@@ -431,7 +467,7 @@ app.post('/api/partner-request', rateLimit('partner', 5, 60 * 60 * 1000), async 
     const rows = r.rows.length ? JSON.parse(r.rows[0].data) : [];
     rows.push(entry);
     await db.execute({
-      sql: "INSERT OR REPLACE INTO cms_data (table_name, data) VALUES ('news_collaboration', ?)",
+      sql: "REPLACE INTO cms_data (table_name, data) VALUES ('news_collaboration', ?)",
       args: [JSON.stringify(rows)]
     });
     res.json({ success: true });
@@ -469,13 +505,13 @@ async function seedDatabase() {
   for (const tbl of TABLES) {
     if (seed.data && seed.data[tbl]) {
       await db.execute(
-        'INSERT OR REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
+        'REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
         [tbl, JSON.stringify(seed.data[tbl])]
       );
     }
     if (seed.schemas && seed.schemas[tbl]) {
       await db.execute(
-        'INSERT OR REPLACE INTO cms_schemas (table_name, schema) VALUES (?, ?)',
+        'REPLACE INTO cms_schemas (table_name, `schema`) VALUES (?, ?)',
         [tbl, JSON.stringify(seed.schemas[tbl])]
       );
     }
@@ -499,8 +535,8 @@ async function seedDatabase() {
 app.get('/api/data', async (req, res) => {
   try {
     const dataResult = await db.execute('SELECT table_name, data FROM cms_data');
-    const schemaResult = await db.execute('SELECT table_name, schema FROM cms_schemas');
-    const settingsResult = await db.execute('SELECT key, value FROM cms_settings');
+    const schemaResult = await db.execute('SELECT table_name, `schema` FROM cms_schemas');
+    const settingsResult = await db.execute('SELECT `key`, value FROM cms_settings');
 
     const data = {};
     for (const row of dataResult.rows) {
@@ -555,7 +591,7 @@ app.put('/api/data/:tableName', requireMember, async (req, res) => {
       return res.status(400).json({ success: false, error: 'data must be an array' });
     }
     await db.execute(
-      'INSERT OR REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
+      'REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
       [tableName, JSON.stringify(data)]
     );
     res.json({ success: true });
@@ -577,7 +613,7 @@ app.put('/api/data', requireMember, async (req, res) => {
     }
     for (const [tbl, rows] of Object.entries(data)) {
       await db.execute(
-        'INSERT OR REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
+        'REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
         [tbl, JSON.stringify(rows)]
       );
     }
@@ -594,7 +630,7 @@ app.put('/api/data', requireMember, async (req, res) => {
  */
 app.get('/api/schemas', async (req, res) => {
   try {
-    const result = await db.execute('SELECT table_name, schema FROM cms_schemas');
+    const result = await db.execute('SELECT table_name, `schema` FROM cms_schemas');
     const schemas = {};
     for (const row of result.rows) {
       schemas[row.table_name] = JSON.parse(row.schema);
@@ -618,7 +654,7 @@ app.put('/api/schemas', requireMember, async (req, res) => {
     }
     for (const [tbl, cols] of Object.entries(schemas)) {
       await db.execute(
-        'INSERT OR REPLACE INTO cms_schemas (table_name, schema) VALUES (?, ?)',
+        'REPLACE INTO cms_schemas (table_name, `schema`) VALUES (?, ?)',
         [tbl, JSON.stringify(cols)]
       );
     }
@@ -650,7 +686,7 @@ app.post('/api/reset', requireAdmin, async (req, res) => {
  */
 app.get('/api/settings/:key', async (req, res) => {
   try {
-    const result = await db.execute('SELECT value FROM cms_settings WHERE key = ?', [req.params.key]);
+    const result = await db.execute('SELECT value FROM cms_settings WHERE `key` = ?', [req.params.key]);
     res.json({ success: true, value: result.rows.length > 0 ? result.rows[0].value : null });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -664,7 +700,7 @@ app.put('/api/settings/:key', requireMember, async (req, res) => {
   try {
     const { value } = req.body;
     await db.execute(
-      'INSERT OR REPLACE INTO cms_settings (key, value) VALUES (?, ?)',
+      'REPLACE INTO cms_settings (`key`, value) VALUES (?, ?)',
       [req.params.key, value || '']
     );
     res.json({ success: true });
@@ -675,7 +711,7 @@ app.put('/api/settings/:key', requireMember, async (req, res) => {
 
 /** Deletes the file behind a logo setting (DB row, or legacy file on disk). */
 async function removeStoredLogo(settingKey) {
-  const result = await db.execute({ sql: 'SELECT value FROM cms_settings WHERE key = ?', args: [settingKey] });
+  const result = await db.execute({ sql: 'SELECT value FROM cms_settings WHERE `key` = ?', args: [settingKey] });
   const currentUrl = result.rows.length > 0 ? String(result.rows[0].value || '') : '';
   const filename = path.basename(currentUrl);
   if (currentUrl.startsWith('/uploads/logos/')) {
@@ -719,7 +755,7 @@ app.post('/api/upload-logo', requireMember, upload.single('logo'), async (req, r
     const ext = path.extname(req.file.originalname).toLowerCase();
     const filename = `logo-${uuidv4()}${ext}`;
     await db.execute({
-      sql: 'INSERT OR REPLACE INTO cms_files (file_name, content_type, data) VALUES (?, ?, ?)',
+      sql: 'REPLACE INTO cms_files (file_name, content_type, data) VALUES (?, ?, ?)',
       args: [filename, req.file.mimetype, req.file.buffer]
     });
     req.file.filename = filename;
@@ -729,7 +765,7 @@ app.post('/api/upload-logo', requireMember, upload.single('logo'), async (req, r
     const settingKey = slot === '1' ? 'logo1_url' : 'logo2_url';
     await removeStoredLogo(settingKey);
     await db.execute(
-      'INSERT OR REPLACE INTO cms_settings (key, value) VALUES (?, ?)',
+      'REPLACE INTO cms_settings (`key`, value) VALUES (?, ?)',
       [settingKey, logoUrl]
     );
     
@@ -773,7 +809,7 @@ app.post('/api/upload-video', requireMember, (req, res) => {
       const files = fs.readdirSync(outDir).sort((a, b) => (a.endsWith('.m3u8') ? 1 : 0) - (b.endsWith('.m3u8') ? 1 : 0));
       for (const name of files) {
         await db.execute({
-          sql: 'INSERT OR REPLACE INTO cms_videos (video_id, file_name, content_type, data) VALUES (?, ?, ?, ?)',
+          sql: 'REPLACE INTO cms_videos (video_id, file_name, content_type, data) VALUES (?, ?, ?, ?)',
           args: [id, name, VIDEO_MIME[path.extname(name)] || 'application/octet-stream', fs.readFileSync(path.join(outDir, name))]
         });
       }
@@ -824,7 +860,7 @@ app.delete('/api/logo/:slot', requireMember, async (req, res) => {
     const settingKey = slot === '1' ? 'logo1_url' : 'logo2_url';
     
     await removeStoredLogo(settingKey);
-    await db.execute('DELETE FROM cms_settings WHERE key = ?', [settingKey]);
+    await db.execute('DELETE FROM cms_settings WHERE `key` = ?', [settingKey]);
 
     res.json({ success: true, message: `Logo ${slot} đã được xóa` });
   } catch (err) {
@@ -839,7 +875,7 @@ app.delete('/api/logo/:slot', requireMember, async (req, res) => {
  */
 app.get('/api/logo', async (req, res) => {
   try {
-    const result = await db.execute('SELECT key, value FROM cms_settings WHERE key IN (?, ?)', ['logo1_url', 'logo2_url']);
+    const result = await db.execute('SELECT `key`, value FROM cms_settings WHERE `key` IN (?, ?)', ['logo1_url', 'logo2_url']);
     const logos = { logo1_url: null, logo2_url: null };
     
     for (const row of result.rows) {
@@ -867,5 +903,5 @@ app.listen(PORT, () => {
   console.log(`    📄  Showcase:  http://localhost:${PORT}/`);
   console.log(`    🔐  ANIE CMS:  http://localhost:${PORT}/cms`);
   console.log(`    🔗  API:       http://localhost:${PORT}/api/data`);
-  console.log(`    💾  Database:  ${DB_PATH}\n`);
+  console.log(`    💾  Database:  ${DB_LABEL}\n`);
 });

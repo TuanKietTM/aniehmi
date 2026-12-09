@@ -3,15 +3,18 @@ services:
     name: anie-hmi
     env: node
     plan: free
-    buildCommand: npm install
+    buildCommand: npm ci --omit=dev
     startCommand: node server.js
     envVars:
       - key: NODE_ENV
         value: production
-      - key: TURSO_DATABASE_URL
+      # MariaDB 11.4 LTS (Render has no managed MariaDB: point this at your VPS / cloud MariaDB)
+      # e.g. mysql://anie:<password>@db.example.com:3306/anie_cms
+      - key: DATABASE_URL
         sync: false
-      - key: TURSO_AUTH_TOKEN
-        sync: false
+      # Turn TLS on when the database is reached over the Internet
+      - key: DB_SSL
+        value: "true"
       # ANIE CMS (/cms): first administrator, created/updated at every start
       - key: CMS_ADMIN_EMAIL
         sync: false
