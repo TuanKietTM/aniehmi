@@ -1,69 +1,9 @@
-# Dependencies
 node_modules/
-
-# Biến môi trường, mật khẩu, token (CMS_*, DB_*, DATABASE_URL, MARIADB_*)
-# .env.example chỉ chứa giá trị mẫu nên vẫn được commit
-.env*
-*.env
-!.env.example
-
-# Khóa, chứng chỉ (kể cả CA/TLS của MariaDB), file credentials
-*.pem
-*.crt
-*.cer
-*.key
-*.p12
-*.pfx
-id_rsa*
-id_ed25519*
-credentials*.json
-secrets*.json
-
-# Database (chứa tài khoản thành viên, hash mật khẩu, thông tin đăng ký hợp tác)
-data/
 *.db
-*.db-*
-*.sqlite
-*.sqlite3
-*.sql
-*.sql.gz
-*.dump
-
-# MariaDB / Docker: dữ liệu volume bind-mount, cấu hình ghi đè cục bộ, ảnh image xuất ra
-mariadb_data/
-mariadb-data/
-mysql/
-docker-compose.override.yml
-docker-compose.override.yaml
-compose.override.yml
-compose.override.yaml
-*.tar
-*.tar.gz
-*.tgz
-
-# Dữ liệu/khóa của Turso cũ (chỉ dùng khi chuyển dữ liệu)
-.turso/
-
-# File người dùng tải lên
-uploads/
-
-# Dữ liệu export/backup từ CMS
-backups/
-*.bak
-anie_cms_database*
-anie_*_export*
-*.xls
-*.xlsx
-*.csv
-
-# Log
-*.log
-npm-debug.log*
-
-# Cấu hình cá nhân của công cụ / IDE / hệ điều hành
-.claude/
-.vscode/
-.idea/workspace.xml
-.idea/shelf/
+*.db-shm
+*.db-wal
 .DS_Store
-Thumbs.db
+*.log
+data/
+.env
+.env.example
