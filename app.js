@@ -44,9 +44,9 @@ const FIELD_LABELS_EN = {
   demos_products: {
     thumbnail_url: 'Cover image', video_url: 'Demo video', name: 'Project', project_status: 'Status', progress: 'Progress (%)',
     timeline: 'Timeline', target_condition: 'Target group', phase: 'Phase', tech_stack: 'Core technologies',
-    status: 'Current results', lead: 'Lead', team_members: 'Team members',
+    status: 'Current stage', lead: 'Lead', team_members: 'Team members',
     resources_used: 'Resources (data, equipment, infrastructure)', funding: 'Funding', partners: 'Partners',
-    next_milestone: 'Next milestone', description: 'Description & results'
+    next_milestone: 'Next milestone', description: 'Project description', results: 'Results'
   },
   news_collaboration: {
     cover_url: 'Cover image', title: 'Title', entry_type: 'Type', date_or_spec: 'Date / Partner group',
@@ -112,14 +112,15 @@ const DEFAULT_TABLE_SCHEMAS = {
     { name: 'target_condition', label: 'Đối tượng hỗ trợ', type: 'text', required: true },
     { name: 'phase', label: 'Pha tác động', type: 'select', options: ['Screening', 'Intervention', 'Both'] },
     { name: 'tech_stack', label: 'Công nghệ cốt lõi', type: 'text', required: true },
-    { name: 'status', label: 'Kết quả / Mức độ hoàn thiện hiện tại', type: 'text', required: true },
+    { name: 'status', label: 'Mức độ hoàn thiện hiện tại', type: 'text', required: true },
     { name: 'lead', label: 'Chủ trì / Phụ trách', type: 'text' },
     { name: 'team_members', label: 'Nhân sự tham gia', type: 'text' },
     { name: 'resources_used', label: 'Nguồn lực triển khai (dữ liệu, thiết bị, hạ tầng)', type: 'textarea' },
     { name: 'funding', label: 'Kinh phí / Nguồn tài trợ', type: 'text' },
     { name: 'partners', label: 'Đơn vị phối hợp', type: 'text' },
     { name: 'next_milestone', label: 'Cột mốc tiếp theo', type: 'text' },
-    { name: 'description', label: 'Mô tả dự án & kết quả', type: 'textarea', required: true }
+    { name: 'description', label: 'Mô tả dự án', type: 'textarea', required: true },
+    { name: 'results', label: 'Kết quả', type: 'textarea' }
   ],
   news_collaboration: [
     { name: 'cover_url', label: 'Ảnh minh họa sự kiện (Tùy chọn)', type: 'image' },
@@ -545,7 +546,7 @@ function ensureRequiredTablesExist() {
         const descIdx = projSchema.findIndex(c => c.name === 'description');
         projSchema.splice(descIdx === -1 ? projSchema.length : descIdx, 0, JSON.parse(JSON.stringify(def)));
       });
-    const relabel = { name: 'Tên dự án con', thumbnail_url: 'Ảnh minh họa dự án (Tùy chọn)', status: 'Kết quả / Mức độ hoàn thiện hiện tại', description: 'Mô tả dự án & kết quả' };
+    const relabel = { name: 'Tên dự án con', thumbnail_url: 'Ảnh minh họa dự án (Tùy chọn)', status: 'Kết quả / Mức độ hoàn thiện hiện tại', description: 'Mô tả dự án & kết quả' }; // split by the migration below
     projSchema.forEach(c => { if (relabel[c.name]) c.label = relabel[c.name]; });
     migrated = true;
   }
@@ -572,6 +573,21 @@ function ensureRequiredTablesExist() {
       pubSchema.splice(pubSchema.indexOf(pubTypeCol) + 1, 0, { ...PUB_VENUE_COLUMN });
     }
     migrated = true;
+  }
+
+  // Projects: "Mô tả dự án & kết quả" → "Mô tả dự án" + a separate "Kết quả" field.
+  // Existing text stays in "Mô tả dự án"; results are entered separately in the CMS.
+  if (Array.isArray(projSchema)) {
+    const descCol = projSchema.find(c => c.name === 'description');
+    if (descCol && descCol.label === 'Mô tả dự án & kết quả') {
+      descCol.label = 'Mô tả dự án';
+      if (!projSchema.some(c => c.name === 'results')) {
+        projSchema.splice(projSchema.indexOf(descCol) + 1, 0, { name: 'results', label: 'Kết quả', type: 'textarea', core: false });
+      }
+      const stageCol = projSchema.find(c => c.name === 'status');
+      if (stageCol && stageCol.label === 'Kết quả / Mức độ hoàn thiện hiện tại') stageCol.label = 'Mức độ hoàn thiện hiện tại';
+      migrated = true;
+    }
   }
 
   // Team: "Phân loại vai trò" → "Vai trò" (the job title is shown merged into it)
@@ -1655,9 +1671,11 @@ function openItemDetailModal(tableName, rowIndex) {
 
   const attrContainer = document.getElementById('detailModalAttributes');
   const isPeople = tableName === 'people';
+  const isProject = tableName === 'demos_products';
   attrContainer.innerHTML = schema.map(col => {
     const val = record[col.name];
     if (isPeople && (col.name === 'title' || col.name === 'bio')) return '';
+    if (isProject && (col.name === 'description' || col.name === 'results')) return '';
     if (isPeople && col.name === 'role_category') {
       if (!val && !record.title) return '';
       return `
@@ -1721,8 +1739,17 @@ function openItemDetailModal(tableName, rowIndex) {
   // Extended Notes
   const notesEl = document.getElementById('detailModalRichNotes');
   const notesHeading = document.getElementById('detailNotesHeading');
-  if (notesHeading) notesHeading.textContent = isPeople ? tr('About', 'Giới thiệu') : tr('Abstract', 'Tóm tắt (Abstract)');
-  const fallbackNote = isPeople
+  if (notesHeading) notesHeading.textContent = isPeople ? tr('About', 'Giới thiệu')
+    : isProject ? tr('Project description', 'Mô tả dự án') : tr('Abstract', 'Tóm tắt (Abstract)');
+  const resultsBlock = document.getElementById('detailResultsBlock');
+  if (resultsBlock) {
+    const showResults = isProject && Boolean(record.results && String(record.results).trim());
+    resultsBlock.classList.toggle('hidden', !showResults);
+    document.getElementById('detailModalResults').textContent = showResults ? record.results : '';
+  }
+  const fallbackNote = isProject
+    ? (record.extended_notes || record.description || tr('No description yet.', 'Chưa có mô tả dự án.'))
+    : isPeople
     ? (record.extended_notes || record.bio || tr('No introduction yet.', 'Chưa có phần giới thiệu.'))
     : (record.extended_notes || record.content || record.description || record.notes || record.bio || tr('No abstract yet.', 'Chưa có thuyết minh bổ sung.'));
   notesEl.textContent = fallbackNote;
