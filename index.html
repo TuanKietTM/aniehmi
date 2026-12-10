@@ -346,7 +346,7 @@
                     <button onclick="switchSection('contact')"
                         class="px-5 py-2.5 rounded-full bg-[#1e3d54] hover:bg-[#152d40] text-white text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 shadow-sm transition">
                         <i data-lucide="mail" class="w-4 h-4"></i>
-                        <span data-vi="Liên hệ &amp;amp; Hợp tác">Contact &amp; Collaborate</span>
+                        <span data-vi="Liên hệ &amp; Hợp tác">Contact &amp; Collaborate</span>
                     </button>
                 </div>
             </div>
@@ -631,31 +631,39 @@
                     </div>
                 </div>
 
-                <!-- Attached Images / Visuals Gallery -->
-                <div id="detailGallerySection"
-                    class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+                <!-- Supplementary materials: images and videos under one heading, each as a sub-section -->
+                <div id="detailMediaSection" class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
                     <div class="flex items-center justify-between">
                         <h4 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-                            <i data-lucide="images" class="w-4 h-4 text-indigo-700"></i>
-                            <span data-vi="Hình ảnh &amp;amp; Kết quả">Images &amp; Results</span>
+                            <i data-lucide="folder-open" class="w-4 h-4 text-indigo-700"></i>
+                            <span data-vi="Một số tư liệu thực nghiệm">Supplementary Materials</span>
                         </h4>
-                        <span id="detailGalleryCount" class="text-[11px] font-semibold text-slate-500"></span>
+                        <span id="detailMediaCount" class="text-[11px] font-semibold text-slate-500"></span>
                     </div>
-                    <div id="detailModalGallery" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
-                </div>
 
-                <!-- Attached Videos Section -->
-                <div id="detailVideosSection"
-                    class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
-                    <div class="flex items-center justify-between">
-                        <h4 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-                            <i data-lucide="video" class="w-4 h-4 text-rose-600"></i>
-                            <span data-vi="Video demo &amp;amp; Tư liệu thực nghiệm">Demo Videos &amp; Study
-                                Materials</span>
-                        </h4>
-                        <span id="detailVideosCount" class="text-[11px] font-semibold text-slate-500"></span>
+                    <!-- Images -->
+                    <div id="detailGallerySection" class="space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h5 class="text-xs font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
+                                <i data-lucide="image" class="w-3.5 h-3.5 text-indigo-600"></i>
+                                <span data-vi="Hình ảnh">Images</span>
+                            </h5>
+                            <span id="detailGalleryCount" class="text-[11px] font-semibold text-slate-400"></span>
+                        </div>
+                        <div id="detailModalGallery" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
                     </div>
-                    <div id="detailModalVideos" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+                    <!-- Videos -->
+                    <div id="detailVideosSection" class="space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h5 class="text-xs font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
+                                <i data-lucide="video" class="w-3.5 h-3.5 text-rose-600"></i>
+                                <span data-vi="Video">Videos</span>
+                            </h5>
+                            <span id="detailVideosCount" class="text-[11px] font-semibold text-slate-400"></span>
+                        </div>
+                        <div id="detailModalVideos" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                    </div>
                 </div>
 
                 <!-- Attached External Links -->

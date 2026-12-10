@@ -772,7 +772,7 @@ function renderVideoPlayerHTML(videoUrl, extraClasses = 'w-full aspect-video rou
           renderAllSections();
         }
       });
-      return `<div class="${extraClasses} flex items-center justify-center text-white text-xs">Đang nạp video từ bộ nhớ...</div>`;
+      return `<div class="${extraClasses} flex items-center justify-center text-white text-xs">${tr('Loading video…', 'Đang nạp video từ bộ nhớ...')}</div>`;
     }
   }
 
@@ -792,7 +792,7 @@ function renderVideoPlayerHTML(videoUrl, extraClasses = 'w-full aspect-video rou
               <svg class="w-7 h-7 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             </div>
             <span class="mt-2.5 px-3 py-1 rounded-full bg-slate-900/90 text-white text-[11px] font-bold border border-white/20 shadow">
-              ▶ Phát Video YouTube
+              ▶ ${tr('Play YouTube video', 'Phát Video YouTube')}
             </span>
           </div>
         </div>
@@ -800,7 +800,7 @@ function renderVideoPlayerHTML(videoUrl, extraClasses = 'w-full aspect-video rou
           <span class="px-2 py-0.5 rounded bg-black/70 text-white/90 text-[10px] font-medium">YouTube</span>
           <a href="${watchUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
             class="pointer-events-auto px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold flex items-center gap-1 shadow transition">
-            <span>Xem trực tiếp trên YouTube ↗</span>
+            <span>${tr('Watch on YouTube ↗', 'Xem trực tiếp trên YouTube ↗')}</span>
           </a>
         </div>
       </div>
@@ -1757,6 +1757,19 @@ function openItemDetailModal(tableName, rowIndex) {
         </div>
       </div>
     `).join('') : `<div class="col-span-full text-center py-4 text-slate-400">Chưa có video bổ sung nào.</div>`;
+  }
+
+  // One "Supplementary materials" block holds both sub-sections
+  const mediaSection = document.getElementById('detailMediaSection');
+  if (mediaSection) {
+    const showImages = !gallerySection.classList.contains('hidden');
+    const showVideos = !videosSection.classList.contains('hidden');
+    mediaSection.classList.toggle('hidden', !showImages && !showVideos);
+    videosSection.classList.toggle('pt-4', showImages && showVideos);
+    videosSection.classList.toggle('border-t', showImages && showVideos);
+    videosSection.classList.toggle('border-slate-100', showImages && showVideos);
+    const total = extraImages.length + extraVideos.length;
+    document.getElementById('detailMediaCount').textContent = total ? `${total} ${tr(total === 1 ? 'item' : 'items', 'tư liệu')}` : '';
   }
 
   // Extra Links
