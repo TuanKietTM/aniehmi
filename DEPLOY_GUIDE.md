@@ -51,6 +51,7 @@ docker compose down -v           # dừng và XOÁ toàn bộ dữ liệu
 ```
 
 Trang web: http://localhost:3000 (hoặc cổng `APP_PORT`) và `/cms`. Dữ liệu nằm trong Docker volume `mariadb_data`.
+App chỉ lắng nghe trên `127.0.0.1` của máy chạy Docker (không mở cổng ra Internet). Trên VPS, cho Nginx proxy tới `http://127.0.0.1:3000` để truy cập qua tên miền.
 Không đổi `MARIADB_PASSWORD` sau lần chạy đầu: MariaDB chỉ đặt mật khẩu khi khởi tạo volume.
 
 ## Cài MariaDB 11.4 trên VPS (Ubuntu 22.04/24.04)
