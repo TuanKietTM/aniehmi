@@ -1037,11 +1037,20 @@
                     document.querySelectorAll('[data-' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()) + ']')
                         .forEach(el => el.setAttribute(attr, el.dataset[key])));
             }
+            // Google's script also writes googtrans on parent domains (e.g. .blife.ai for anie.blife.ai).
+            // A stale copy on any level wins on reload, so clear every level, then write the new value on each one.
+            function cookieDomains() {
+                if (/^[\d.]+$/.test(host) || !host.includes('.')) return [];   // IP address / localhost: host-only cookie
+                const parts = host.split('.');
+                const list = [];
+                for (let i = 0; i < parts.length - 1; i++) list.push('.' + parts.slice(i).join('.'));
+                return list;                                              // .anie.blife.ai, .blife.ai
+            }
             function writeCookie(value) {
-                const expires = value ? '' : '; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-                const v = value || '';
-                document.cookie = COOKIE + '=' + v + '; path=/' + expires;
-                if (host.includes('.')) document.cookie = COOKIE + '=' + v + '; path=/; domain=.' + host.replace(/^www\./, '') + expires;
+                const expired = '; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+                const scopes = ['; path=/', ...cookieDomains().map(d => '; path=/; domain=' + d)];
+                scopes.forEach(scope => { document.cookie = COOKIE + '=' + scope + expired; });
+                if (value) scopes.forEach(scope => { document.cookie = COOKIE + '=' + value + scope; });
             }
             // Switching via Google's hidden combo is unreliable on the first change, so set the cookie and reload.
             window.setSiteLanguage = function (lang) {
