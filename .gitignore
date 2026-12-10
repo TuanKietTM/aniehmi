@@ -1,14 +1,14 @@
-# Dependencies
+
 node_modules/
 
-# Biến môi trường, mật khẩu, token (CMS_*, DB_*, DATABASE_URL, MARIADB_*)
-# Chỉ các file *.example (giá trị mẫu, không có mật khẩu thật) được commit
+
+
 .env*
 *.env
-!.env.example
-!.env.*.example
+.env.example
+.env.*.example
 
-# Khóa, chứng chỉ (kể cả CA/TLS của MariaDB), file credentials
+
 *.pem
 *.crt
 *.cer
@@ -24,7 +24,7 @@ secrets/
 .my.cnf
 .mylogin.cnf
 
-# Database (chứa tài khoản thành viên, hash mật khẩu, thông tin đăng ký hợp tác)
+
 data/
 *.db
 *.db-*
@@ -38,7 +38,7 @@ data/
 *.sql.zip
 *.dump
 
-# File thô của MariaDB/InnoDB nếu lỡ trỏ volume vào thư mục dự án
+
 *.ibd
 *.frm
 ibdata*
@@ -46,7 +46,7 @@ ib_logfile*
 aria_log*
 mysql-bin.*
 
-# MariaDB / Docker: dữ liệu volume bind-mount, cấu hình ghi đè cục bộ, ảnh image xuất ra
+
 mariadb_data/
 mariadb-data/
 mysql/
@@ -59,13 +59,13 @@ compose.override.yaml
 *.tar.gz
 *.tgz
 
-# Dữ liệu/khóa của Turso cũ (chỉ dùng khi chuyển dữ liệu)
+
 .turso/
 
-# File người dùng tải lên
+
 uploads/
 
-# Dữ liệu export/backup từ CMS
+
 backups/
 *.bak
 anie_cms_database*
@@ -74,11 +74,11 @@ anie_*_export*
 *.xlsx
 *.csv
 
-# Log
+
 *.log
 npm-debug.log*
 
-# Cấu hình cá nhân của công cụ / IDE / hệ điều hành
+
 .claude/
 .vscode/
 .idea/workspace.xml

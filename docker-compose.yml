@@ -17,7 +17,7 @@ services:
     volumes:
       - mariadb_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      test: [ "CMD", "healthcheck.sh", "--connect", "--innodb_initialized" ]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -35,8 +35,8 @@ services:
       CMS_ADMIN_PASSWORD: ${CMS_ADMIN_PASSWORD:-}
       CMS_SECRET: ${CMS_SECRET:-}
     ports:
-      # Chỉ mở trên localhost của máy chủ; truy cập từ Internet qua Nginx/Cloudflare (tên miền)
-      - "127.0.0.1:${APP_PORT:-3000}:3000"
+
+      - "${APP_PORT:-3000}:3000"
 
 volumes:
   mariadb_data:
