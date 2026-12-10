@@ -52,11 +52,11 @@
     "publications": [
       { "name": "id", "label": "ID", "type": "number", "required": true, "core": true },
       { "name": "title", "label": "Tên bài báo", "type": "text", "required": true, "core": true },
-      { "name": "type", "label": "Loại công bố", "type": "select", "required": true, "core": true, "options": ["Journal Article", "Conference Paper", "Workshop Paper", "Poster", "Thesis/Dissertation", "Systematic Review"] },
+      { "name": "type", "label": "Loại công bố", "type": "multiselect", "required": true, "core": true, "options": ["Systematic Review", "Research Study", "Journal Article", "Conference Article", "Patent", "Workshop Paper", "Poster", "Thesis/Dissertation"] },
+      { "name": "venue", "label": "Journal / Conference / Patent Office", "type": "text", "core": true },
       { "name": "domain", "label": "Lĩnh vực", "type": "text", "required": true, "core": true },
       { "name": "year", "label": "Năm / Giai đoạn", "type": "text", "required": true, "core": true },
-      { "name": "authors", "label": "Nhóm tác giả thực hiện", "type": "text", "core": true },
-      { "name": "status", "label": "Trạng thái", "type": "text", "required": true, "core": true }
+      { "name": "authors", "label": "Nhóm tác giả thực hiện", "type": "text", "core": true }
     ],
     "resources_networking": [
       { "name": "item_name", "label": "Tên Bộ dữ liệu / Thiết bị / Đối tác", "type": "text", "required": true, "core": true },
@@ -382,8 +382,7 @@
         "type": "Systematic Review",
         "domain": "Dyslexia / Reading",
         "year": "2024-2025",
-        "authors": "Nhóm nghiên cứu ANIE",
-        "status": "Hoàn thành"
+        "authors": "Nhóm nghiên cứu ANIE"
       },
       {
         "id": 2,
@@ -391,8 +390,7 @@
         "type": "Journal Article",
         "domain": "Dyslexia / Reading",
         "year": "2025",
-        "authors": "Nhóm nghiên cứu ANIE",
-        "status": "Đang viết bài"
+        "authors": "Nhóm nghiên cứu ANIE"
       },
       {
         "id": 3,
@@ -400,17 +398,15 @@
         "type": "Systematic Review",
         "domain": "Dyscalculia / Math",
         "year": "2024-2025",
-        "authors": "Nhóm nghiên cứu ANIE",
-        "status": "Hoàn thành"
+        "authors": "Nhóm nghiên cứu ANIE"
       },
       {
         "id": 4,
         "title": "Visual Attention Patterns in Children with ASD: An Eye-Tracking Study",
-        "type": "Conference Paper",
+        "type": "Conference Article",
         "domain": "ASD / Visual Attention",
         "year": "2025",
-        "authors": "Nhóm nghiên cứu ANIE",
-        "status": "Đang nộp bài"
+        "authors": "Nhóm nghiên cứu ANIE"
       },
       {
         "id": 5,
@@ -418,8 +414,7 @@
         "type": "Workshop Paper",
         "domain": "ADHD / Attention",
         "year": "2025",
-        "authors": "Nhóm nghiên cứu ANIE",
-        "status": "Hoạch định"
+        "authors": "Nhóm nghiên cứu ANIE"
       }
     ],
     "resources_networking": [

@@ -24,6 +24,11 @@ function setAuthToken(t) { try { t ? localStorage.setItem(AUTH_TOKEN_KEY, t) : l
   };
 })();
 
+// Publication types: one paper can have several (multiselect, stored as "A, B").
+const PUB_TYPE_OPTIONS = ['Systematic Review', 'Research Study', 'Journal Article', 'Conference Article', 'Patent'];
+const PUB_TYPE_RENAMES = { 'Journal Paper': 'Journal Article', 'Conference Paper': 'Conference Article' };
+const PUB_VENUE_COLUMN = { name: 'venue', label: 'Journal / Conference / Patent Office', type: 'text' };
+
 const PROJECT_STATUS_OPTIONS = ['Đang lên kế hoạch', 'Đang triển khai', 'Thử nghiệm / Pilot', 'Hoàn thành', 'Tạm dừng'];
 // Columns added when Demo became Projects; appended to schemas already stored on the server.
 const PROJECT_EXTRA_COLUMN_NAMES = ['project_status', 'progress', 'timeline', 'lead', 'team_members', 'resources_used', 'funding', 'partners', 'next_milestone'];
@@ -50,18 +55,11 @@ const DEFAULT_TABLE_SCHEMAS = {
   ],
   publications: [
     { name: 'title', label: 'Tên Công bố / Nghiên cứu Tổng quan', type: 'text', required: true },
-    {
-      name: 'pub_type', label: 'Loại hình', type: 'select', options: [
-        'Systematic Review',
-        'Research Study',
-        'Journal Paper',
-        'Conference Paper'
-      ]
-    },
+    { name: 'pub_type', label: 'Loại công bố', type: 'multiselect', required: true, options: PUB_TYPE_OPTIONS.slice() },
+    { ...PUB_VENUE_COLUMN },
     { name: 'domain', label: 'Lĩnh vực', type: 'text', required: true },
-    { name: 'year', label: 'Năm / Trạng thái', type: 'text', required: true },
-    { name: 'authors', label: 'Nhóm tác giả thực hiện', type: 'text' },
-    { name: 'status', label: 'Tình trạng', type: 'text', required: true }
+    { name: 'year', label: 'Năm công bố', type: 'text', required: true },
+    { name: 'authors', label: 'Nhóm tác giả thực hiện', type: 'text' }
   ],
   // Projects (dự án con). Table key kept as `demos_products` so existing records, videos and images stay intact.
   demos_products: [
@@ -210,32 +208,28 @@ const INITIAL_SEED_DB = {
       pub_type: 'Systematic Review',
       domain: 'Dyslexia / Reading',
       year: 'Đã hoàn thành',
-      authors: 'ANIE Research Group',
-      status: 'Đã thực hiện'
+      authors: 'ANIE Research Group'
     },
     {
       title: 'Nghiên cứu tổng quan 01 & 02 về Dyscalculia (Physiological data, Eye tracking, AI, Technology-assisted intervention, Personalized learning)',
       pub_type: 'Systematic Review',
       domain: 'Dyscalculia / Mathematics',
       year: 'Đã hoàn thành',
-      authors: 'ANIE Research Group',
-      status: 'Đã thực hiện (02 nghiên cứu tổng quan)'
+      authors: 'ANIE Research Group'
     },
     {
       title: 'Các nghiên cứu tổng quan về Eye Tracking và ADHD & Thực nghiệm kết hợp EEG + Eye Tracking cho Attention Detection',
       pub_type: 'Systematic Review',
       domain: 'ADHD / Attention',
       year: 'Đã hoàn thành',
-      authors: 'ANIE Research Group',
-      status: 'Đã thực hiện'
+      authors: 'ANIE Research Group'
     },
     {
       title: 'Nghiên cứu đặc trưng hành vi thị giác trong quá trình đọc tiếng Việt & Synthetic Gaze cho bài toán Data Scarcity',
       pub_type: 'Research Study',
       domain: 'Dyslexia / AI & CV',
       year: 'Đang triển khai',
-      authors: 'ANIE Research Group',
-      status: 'Có kết quả thực nghiệm pilot'
+      authors: 'ANIE Research Group'
     }
   ],
   demos_products: [
@@ -513,6 +507,30 @@ function ensureRequiredTablesExist() {
       });
     const relabel = { name: 'Tên dự án con', thumbnail_url: 'Ảnh minh họa dự án (Tùy chọn)', status: 'Kết quả / Mức độ hoàn thiện hiện tại', description: 'Mô tả dự án & kết quả' };
     projSchema.forEach(c => { if (relabel[c.name]) c.label = relabel[c.name]; });
+    migrated = true;
+  }
+
+  // Publications: type becomes multi-select, add venue, drop the status column
+  // (only published papers are listed). Runs once: keyed on the type column still being 'select'.
+  const pubSchema = TABLE_SCHEMAS.publications;
+  const pubTypeCol = getPubTypeColumn();
+  if (Array.isArray(pubSchema) && pubTypeCol && pubTypeCol.type === 'select') {
+    const oldOptions = (pubTypeCol.options || []).map(o => PUB_TYPE_RENAMES[o] || o);
+    pubTypeCol.type = 'multiselect';
+    pubTypeCol.label = 'Loại công bố';
+    pubTypeCol.options = [...new Set([...PUB_TYPE_OPTIONS, ...oldOptions])];
+    (db.publications || []).forEach(row => {
+      if (row && row[pubTypeCol.name] !== undefined) {
+        row[pubTypeCol.name] = splitMultiValue(row[pubTypeCol.name]).map(v => PUB_TYPE_RENAMES[v] || v).join(', ');
+      }
+    });
+    const statusIdx = pubSchema.findIndex(c => c.name === 'status');
+    if (statusIdx !== -1) pubSchema.splice(statusIdx, 1);
+    const yearCol = pubSchema.find(c => c.name === 'year');
+    if (yearCol && /trạng thái/i.test(yearCol.label || '')) yearCol.label = 'Năm công bố';
+    if (!pubSchema.some(c => c.name === PUB_VENUE_COLUMN.name)) {
+      pubSchema.splice(pubSchema.indexOf(pubTypeCol) + 1, 0, { ...PUB_VENUE_COLUMN });
+    }
     migrated = true;
   }
 
@@ -836,6 +854,23 @@ function renderInlineExtraVideosOnCard(record) {
   `;
 }
 
+// Multi-select values are stored as one string "A, B" so tables, search and Excel export keep working.
+function splitMultiValue(val) {
+  if (Array.isArray(val)) return val.map(v => String(v).trim()).filter(Boolean);
+  if (val === undefined || val === null) return [];
+  return String(val).split(',').map(v => v.trim()).filter(Boolean);
+}
+
+function hasOptionList(type) {
+  return type === 'select' || type === 'multiselect';
+}
+
+// Older databases name the publication type column `type`, newer ones `pub_type`.
+function getPubTypeColumn() {
+  const schema = TABLE_SCHEMAS.publications || [];
+  return schema.find(c => c.name === 'pub_type') || schema.find(c => c.name === 'type' && hasOptionList(c.type)) || null;
+}
+
 function renderCustomFieldsHTML(tableName, record, coreFieldNames) {
   const schema = TABLE_SCHEMAS[tableName] || [];
   const customCols = schema.filter(col => !coreFieldNames.includes(col.name) && record[col.name] !== undefined && record[col.name] !== '');
@@ -1005,8 +1040,9 @@ function renderPublications() {
   const filterSelect = document.getElementById('pubFilter');
   if (!container) return;
 
-  const pubCol = (TABLE_SCHEMAS.publications || []).find(c => c.name === 'pub_type');
-  const pubOptions = (pubCol && Array.isArray(pubCol.options)) ? pubCol.options : ['Systematic Review', 'Research Study', 'Journal Paper', 'Conference Paper'];
+  const pubCol = getPubTypeColumn();
+  const typeKey = pubCol ? pubCol.name : 'pub_type';
+  const pubOptions = (pubCol && Array.isArray(pubCol.options)) ? pubCol.options : PUB_TYPE_OPTIONS;
   const currentVal = filterSelect ? filterSelect.value : 'ALL';
   if (filterSelect) {
     filterSelect.innerHTML = `<option value="ALL">Tất cả loại hình</option>` +
@@ -1014,8 +1050,8 @@ function renderPublications() {
   }
 
   const indexed = (db.publications || []).map((pub, rowIndex) => ({ pub, rowIndex }));
-  const list = indexed.filter(({ pub }) => currentVal === 'ALL' || pub.pub_type === currentVal);
-  const coreFields = ['title', 'pub_type', 'domain', 'year', 'authors', 'status'];
+  const list = indexed.filter(({ pub }) => currentVal === 'ALL' || splitMultiValue(pub[typeKey]).includes(currentVal));
+  const coreFields = ['title', typeKey, 'venue', 'domain', 'year', 'authors', 'status'];
 
   container.innerHTML = list.map(({ pub, rowIndex }) => {
     const extraImgCount = Array.isArray(pub.extra_images) ? pub.extra_images.length : 0;
@@ -1027,17 +1063,17 @@ function renderPublications() {
       class="emog-card cursor-pointer group rounded-2xl border border-slate-200/90 bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-indigo-500">
       <div class="space-y-1.5 flex-1">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${pub.pub_type || ''}</span>
+          ${splitMultiValue(pub[typeKey]).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${t}</span>`).join('')}
           <span class="text-xs font-bold text-teal-700">${pub.domain || ''}</span>
           <span class="text-xs text-slate-400">• ${pub.year || ''}</span>
         </div>
         <h4 class="font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm sm:text-base transition">${pub.title || ''}</h4>
+        ${pub.venue ? `<div class="text-xs font-semibold italic text-slate-700">${pub.venue}</div>` : ''}
         <div class="text-xs text-slate-500">${pub.authors || 'ANIE Research Group'}</div>
         ${renderCustomFieldsHTML('publications', pub, coreFields)}
         ${renderInlineExtraVideosOnCard(pub)}
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">${pub.status || ''}</span>
         <span class="px-3 py-1 rounded-full bg-indigo-50 text-indigo-900 group-hover:bg-[#1e3d54] group-hover:text-white text-xs font-bold transition">
           Chi tiết ${mediaCount > 0 ? `(+${mediaCount})` : ''} ➔
         </span>
@@ -1368,7 +1404,7 @@ function autoGenerateFieldKey(labelVal) {
 
 function toggleSelectOptionsInput(typeVal) {
   const wrapper = document.getElementById('newColOptionsWrapper');
-  if (wrapper) wrapper.classList.toggle('hidden', typeVal !== 'select');
+  if (wrapper) wrapper.classList.toggle('hidden', !hasOptionList(typeVal));
 }
 
 function startEditSchemaField(colName) {
@@ -1430,7 +1466,7 @@ function renderSchemaFieldsList() {
   const tbody = document.getElementById('schemaFieldsList');
   if (!tbody) return;
   tbody.innerHTML = schema.map(col => {
-    const isSelect = col.type === 'select' && Array.isArray(col.options);
+    const isSelect = hasOptionList(col.type) && Array.isArray(col.options);
     return `
     <tr class="hover:bg-slate-50 ${editingSchemaColKey === col.name ? 'bg-amber-50/70' : ''}">
       <td class="p-2.5 font-mono font-bold text-indigo-900 align-top">${col.name}</td>
@@ -1482,7 +1518,7 @@ function handleAddSchemaField(e) {
   }
 
   const schema = TABLE_SCHEMAS[currentCMSTable];
-  const parsedOptions = type === 'select' ? optionsRaw.split(',').map(s => s.trim()).filter(Boolean) : undefined;
+  const parsedOptions = hasOptionList(type) ? optionsRaw.split(',').map(s => s.trim()).filter(Boolean) : undefined;
 
   if (editingSchemaColKey) {
     const idx = schema.findIndex(c => c.name === editingSchemaColKey);
@@ -1493,7 +1529,7 @@ function handleAddSchemaField(e) {
         type,
         required,
         defaultValue,
-        options: type === 'select' ? (parsedOptions && parsedOptions.length > 0 ? parsedOptions : ['Lựa chọn 1', 'Lựa chọn 2']) : undefined
+        options: hasOptionList(type) ? (parsedOptions && parsedOptions.length > 0 ? parsedOptions : ['Lựa chọn 1', 'Lựa chọn 2']) : undefined
       };
     }
     resetSchemaColumnForm();
@@ -1510,7 +1546,7 @@ function handleAddSchemaField(e) {
     return;
   }
   const newCol = { name, label, type, required, defaultValue, core: false };
-  if (type === 'select') newCol.options = parsedOptions && parsedOptions.length > 0 ? parsedOptions : ['Lựa chọn 1', 'Lựa chọn 2'];
+  if (hasOptionList(type)) newCol.options = parsedOptions && parsedOptions.length > 0 ? parsedOptions : ['Lựa chọn 1', 'Lựa chọn 2'];
   schema.push(newCol);
 
   (db[currentCMSTable] || []).forEach(row => {
@@ -1551,7 +1587,7 @@ function openItemDetailModal(tableName, rowIndex) {
 
   const schema = (TABLE_SCHEMAS[tableName] || []).filter(col => col.name.toLowerCase() !== 'id');
   const titleVal = record.name || record.title || record.item_name || 'Chi tiết bản ghi';
-  const badgeVal = record.role_category || record.category || record.pub_type || record.resource_type || record.entry_type || record.project_status || record.phase || tableName;
+  const badgeVal = record.role_category || record.category || (tableName === 'publications' ? (record.pub_type || record.type) : '') || record.resource_type || record.entry_type || record.project_status || record.phase || tableName;
 
   document.getElementById('detailModalTitle').textContent = titleVal;
   document.getElementById('detailModalCategoryBadge').textContent = badgeVal;
@@ -1589,6 +1625,14 @@ function openItemDetailModal(tableName, rowIndex) {
             <span>🎬 ${cleanVideoLabel}</span>
           </div>
           ${renderVideoPlayerHTML(val)}
+        </div>
+      `;
+    }
+    if (col.type === 'multiselect') {
+      return `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div class="text-[11px] font-bold uppercase text-slate-500">${col.label}</div>
+          <div class="flex flex-wrap gap-1.5 mt-1">${splitMultiValue(val).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${t}</span>`).join('')}</div>
         </div>
       `;
     }
@@ -1952,6 +1996,22 @@ function openRecordModal(tableName, rowIndex = null) {
         </div>
       `;
     }
+    if (field.type === 'multiselect') {
+      const chosen = splitMultiValue(val);
+      const opts = [...new Set([...(field.options || []), ...chosen])];
+      return `
+        <div data-multiselect="${field.name}" data-required="${field.required ? '1' : ''}" data-label="${field.label}">
+          <label class="font-bold text-slate-700 block mb-1">${field.label} <span class="font-normal text-slate-400">(chọn một hoặc nhiều)</span></label>
+          <div class="flex flex-wrap gap-2 p-2 rounded-lg border border-slate-300 bg-white">
+            ${opts.map(opt => `
+              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 hover:bg-indigo-50 cursor-pointer">
+                <input type="checkbox" name="${field.name}" value="${String(opt).replace(/"/g, '&quot;')}" ${chosen.includes(opt) ? 'checked' : ''} class="accent-indigo-700" />
+                <span>${opt}</span>
+              </label>`).join('')}
+          </div>
+        </div>
+      `;
+    }
     if (field.type === 'textarea') {
       return `
         <div>
@@ -2025,11 +2085,20 @@ function saveRecordForm(e) {
   const schema = (TABLE_SCHEMAS[editingTable] || []).filter(f => f.name.toLowerCase() !== 'id');
   const payload = {};
 
-  schema.forEach(field => {
+  for (const field of schema) {
+    if (field.type === 'multiselect') {
+      const picked = formData.getAll(field.name);
+      if (field.required && picked.length === 0) {
+        alert(`Vui lòng chọn ít nhất một giá trị cho "${field.label}".`);
+        return;
+      }
+      payload[field.name] = picked.join(', ');
+      continue;
+    }
     payload[field.name] = field.type === 'number'
       ? Number(formData.get(field.name) || 0)
       : formData.get(field.name);
-  });
+  }
 
   if (editingRecordIndex !== null && editingRecordIndex !== undefined && db[editingTable][editingRecordIndex]) {
     db[editingTable][editingRecordIndex] = { ...db[editingTable][editingRecordIndex], ...payload };

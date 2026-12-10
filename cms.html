@@ -452,7 +452,7 @@
                 <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-2">
                     <h4 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
                         <i data-lucide="file-text" class="w-4 h-4 text-teal-700"></i>
-                        <span>Thuyết minh chuyên sâu</span>
+                        <span>Tóm tắt (Abstract)</span>
                     </h4>
                     <div id="detailModalRichNotes"
                         class="text-slate-700 leading-relaxed whitespace-pre-line text-xs bg-slate-50 p-3.5 rounded-lg border border-slate-200/80">
@@ -491,7 +491,7 @@
                     <div class="flex items-center justify-between">
                         <h4 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
                             <i data-lucide="link" class="w-4 h-4 text-amber-600"></i>
-                            <span>Liên kết Tài liệu, Dataset, Demo & Bài báo</span>
+                            <span>Các đường dẫn liên quan</span>
                         </h4>
                         <span id="detailLinksCount" class="text-[11px] font-semibold text-slate-500"></span>
                     </div>
@@ -738,6 +738,7 @@
                                 <option value="url">URL – Đường dẫn liên kết</option>
                                 <option value="date">DATE – Ngày tháng năm</option>
                                 <option value="select">SELECT – Danh sách lựa chọn</option>
+                                <option value="multiselect">MULTISELECT – Chọn nhiều giá trị</option>
                             </select>
                         </div>
                         <div>
@@ -749,10 +750,10 @@
 
                     <div id="newColOptionsWrapper"
                         class="hidden bg-amber-50/70 p-3 rounded-lg border border-amber-200 space-y-1.5">
-                        <label class="font-bold text-amber-950 block">Danh sách giá trị tùy chọn của SELECT (ngăn cách
+                        <label class="font-bold text-amber-950 block">Danh sách giá trị tùy chọn của SELECT / MULTISELECT (ngăn cách
                             bằng dấu phẩy `,`) *</label>
                         <input id="newColOptions" type="text"
-                            placeholder="VD: Systematic Review, Journal Paper, Conference Paper"
+                            placeholder="VD: Systematic Review, Journal Article, Conference Article"
                             class="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white font-medium text-slate-800" />
                     </div>
 
