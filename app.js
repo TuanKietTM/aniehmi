@@ -34,7 +34,7 @@ function tr(en, vi) { return getLang() === 'vi' ? vi : en; }
 // English labels for the default columns (column labels stored in the CMS are Vietnamese).
 const FIELD_LABELS_EN = {
   people: {
-    avatar_url: 'Photo', name: 'Name', role_category: 'Role', title: 'Position', academic_rank: 'Academic title',
+    avatar_url: 'Photo', name: 'Name', role_category: 'Role', title: 'Role', academic_rank: 'Academic title',
     research_focus: 'Research focus', email: 'Email', bio: 'Bio'
   },
   publications: {
@@ -79,7 +79,7 @@ const DEFAULT_TABLE_SCHEMAS = {
     { name: 'avatar_url', label: 'Ảnh đại diện', type: 'image' },
     { name: 'name', label: 'Họ và tên', type: 'text', required: true },
     {
-      name: 'role_category', label: 'Phân nhóm (Role Category)', type: 'select', options: [
+      name: 'role_category', label: 'Vai trò', type: 'select', options: [
         'Core Leaders',
         'Core Researchers',
         'Master Students',
@@ -87,7 +87,7 @@ const DEFAULT_TABLE_SCHEMAS = {
         'Alliance Cooperatives'
       ]
     },
-    { name: 'title', label: 'Vị trí / Vai trò', type: 'text', required: true },
+    { name: 'title', label: 'Chức danh (mô tả vai trò)', type: 'text', required: true },
     { name: 'academic_rank', label: 'Học hàm / Học vị / Khóa', type: 'text' },
     { name: 'research_focus', label: 'Hướng nghiên cứu trọng tâm', type: 'text', required: true },
     { name: 'email', label: 'Email liên hệ', type: 'text' },
@@ -572,6 +572,15 @@ function ensureRequiredTablesExist() {
       pubSchema.splice(pubSchema.indexOf(pubTypeCol) + 1, 0, { ...PUB_VENUE_COLUMN });
     }
     migrated = true;
+  }
+
+  // Team: "Phân loại vai trò" → "Vai trò" (the job title is shown merged into it)
+  const peopleSchema = TABLE_SCHEMAS.people;
+  if (Array.isArray(peopleSchema)) {
+    const roleCol = peopleSchema.find(c => c.name === 'role_category');
+    if (roleCol && ['Phân loại vai trò', 'Phân nhóm (Role Category)'].includes(roleCol.label)) { roleCol.label = 'Vai trò'; migrated = true; }
+    const titleCol = peopleSchema.find(c => c.name === 'title');
+    if (titleCol && ['Chức danh', 'Vị trí / Vai trò'].includes(titleCol.label)) { titleCol.label = 'Chức danh (mô tả vai trò)'; migrated = true; }
   }
 
   // Migrate or initialize missing data arrays
@@ -1645,8 +1654,20 @@ function openItemDetailModal(tableName, rowIndex) {
   }
 
   const attrContainer = document.getElementById('detailModalAttributes');
+  const isPeople = tableName === 'people';
   attrContainer.innerHTML = schema.map(col => {
     const val = record[col.name];
+    if (isPeople && (col.name === 'title' || col.name === 'bio')) return '';
+    if (isPeople && col.name === 'role_category') {
+      if (!val && !record.title) return '';
+      return `
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+        <div class="text-[11px] font-bold uppercase text-slate-500">${tr('Role', 'Vai trò')}</div>
+        ${record.title ? `<div class="text-slate-900 font-medium mt-0.5 leading-relaxed">${record.title}</div>` : ''}
+        ${val && val !== record.title ? `<span class="inline-block mt-1.5 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">${val}</span>` : ''}
+      </div>
+    `;
+    }
     if (val === undefined || val === null || val === '') return '';
     const shownVal = col.name === 'project_status' ? projectStatusLabel(val) : val;
     if (col.type === 'image') {
@@ -1699,7 +1720,11 @@ function openItemDetailModal(tableName, rowIndex) {
 
   // Extended Notes
   const notesEl = document.getElementById('detailModalRichNotes');
-  const fallbackNote = record.extended_notes || record.content || record.description || record.notes || record.bio || tr('No abstract yet.', 'Chưa có thuyết minh bổ sung.');
+  const notesHeading = document.getElementById('detailNotesHeading');
+  if (notesHeading) notesHeading.textContent = isPeople ? tr('About', 'Giới thiệu') : tr('Abstract', 'Tóm tắt (Abstract)');
+  const fallbackNote = isPeople
+    ? (record.extended_notes || record.bio || tr('No introduction yet.', 'Chưa có phần giới thiệu.'))
+    : (record.extended_notes || record.content || record.description || record.notes || record.bio || tr('No abstract yet.', 'Chưa có thuyết minh bổ sung.'));
   notesEl.textContent = fallbackNote;
   const notesInput = document.getElementById('detailExtendedNotesInput');
   if (notesInput) notesInput.value = record.extended_notes || fallbackNote;
@@ -2122,8 +2147,26 @@ function openRecordModal(tableName, rowIndex = null) {
     : `Thêm bản ghi mới vào [${tableName}]`;
 
   const fieldsContainer = document.getElementById('recordFormFields');
+  const titleField = tableName === 'people' ? schema.find(f => f.name === 'title') : null;
+  const mergeTitle = Boolean(titleField && schema.some(f => f.name === 'role_category'));
   fieldsContainer.innerHTML = schema.map(field => {
     const val = record && record[field.name] !== undefined ? record[field.name] : (field.defaultValue || '');
+    if (mergeTitle && field.name === 'title') return '';
+    if (mergeTitle && field.name === 'role_category') {
+      const titleVal = record && record.title !== undefined ? record.title : (titleField.defaultValue || '');
+      return `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <label class="font-bold text-slate-700 block">Vai trò</label>
+          <select name="role_category" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+            ${(field.options || []).map(opt => `<option value="${opt}" ${val === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+          </select>
+          <input name="title" type="text" value="${String(titleVal).replace(/"/g, '&quot;')}" ${titleField.required ? 'required' : ''}
+            placeholder="Chức danh cụ thể, VD: Đồng Trưởng nhóm nghiên cứu ANIE"
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
+          <p class="text-[11px] text-slate-500">Nhóm vai trò dùng để sắp xếp trên trang Team; chức danh hiển thị dưới tên thành viên.</p>
+        </div>
+      `;
+    }
     if (field.type === 'select') {
       return `
         <div>
