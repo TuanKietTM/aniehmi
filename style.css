@@ -152,3 +152,16 @@ html:not(.aos-ready) [data-aos] { opacity: 1 !important; transform: none !import
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   html { scroll-behavior: auto !important; }
 }
+
+/* Machine translation (Google Translate widget): keep our own language menu, hide Google's banner,
+   tooltip and highlight, and stop it from pushing the page down. */
+body > .skiptranslate,
+.goog-te-banner-frame,
+iframe.skiptranslate,
+#goog-gt-tt,
+.goog-te-balloon-frame,
+.VIpgJd-ZVi9od-ORHb-OEVmcd,
+.VIpgJd-ZVi9od-aZ2wEe-wOHMyf { display: none !important; }
+body { top: 0 !important; }
+.goog-text-highlight,
+font[style*="background-color"] { background: none !important; box-shadow: none !important; }

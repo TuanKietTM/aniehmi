@@ -24,6 +24,46 @@ function setAuthToken(t) { try { t ? localStorage.setItem(AUTH_TOKEN_KEY, t) : l
   };
 })();
 
+// ==========================================
+// UI LANGUAGE: the public page is written in English. Vietnamese uses hand-written interface strings
+// (index.html data-vi + the tr() strings here); other languages go through machine translation. The CMS stays Vietnamese.
+// ==========================================
+function getLang() { return window.ANIE_PAGE === 'cms' || window.ANIE_SITE_LANG === 'vi' ? 'vi' : 'en'; }
+function tr(en, vi) { return getLang() === 'vi' ? vi : en; }
+
+// English labels for the default columns (column labels stored in the CMS are Vietnamese).
+const FIELD_LABELS_EN = {
+  people: {
+    avatar_url: 'Photo', name: 'Name', role_category: 'Role', title: 'Position', academic_rank: 'Academic title',
+    research_focus: 'Research focus', email: 'Email', bio: 'Bio'
+  },
+  publications: {
+    title: 'Title', pub_type: 'Publication type', type: 'Publication type', venue: 'Journal / Conference / Patent Office',
+    domain: 'Field', year: 'Year', authors: 'Authors'
+  },
+  demos_products: {
+    thumbnail_url: 'Cover image', video_url: 'Demo video', name: 'Project', project_status: 'Status', progress: 'Progress (%)',
+    timeline: 'Timeline', target_condition: 'Target group', phase: 'Phase', tech_stack: 'Core technologies',
+    status: 'Current results', lead: 'Lead', team_members: 'Team members',
+    resources_used: 'Resources (data, equipment, infrastructure)', funding: 'Funding', partners: 'Partners',
+    next_milestone: 'Next milestone', description: 'Description & results'
+  },
+  news_collaboration: {
+    cover_url: 'Cover image', title: 'Title', entry_type: 'Type', date_or_spec: 'Date / Partner group',
+    summary: 'Summary / Contact', content: 'Details'
+  }
+};
+function fieldLabel(tableName, col) {
+  if (getLang() === 'vi') return col.label;
+  return (FIELD_LABELS_EN[tableName] || {})[col.name] || col.label;
+}
+
+const PROJECT_STATUS_EN = {
+  'Đang lên kế hoạch': 'Planning', 'Đang triển khai': 'In progress', 'Thử nghiệm / Pilot': 'Pilot',
+  'Hoàn thành': 'Completed', 'Tạm dừng': 'On hold'
+};
+function projectStatusLabel(status) { return getLang() === 'vi' ? status : (PROJECT_STATUS_EN[status] || status); }
+
 // Publication types: one paper can have several (multiselect, stored as "A, B").
 const PUB_TYPE_OPTIONS = ['Systematic Review', 'Research Study', 'Journal Article', 'Conference Article', 'Patent'];
 const PUB_TYPE_RENAMES = { 'Journal Paper': 'Journal Article', 'Conference Paper': 'Conference Article' };
@@ -883,9 +923,9 @@ function renderCustomFieldsHTML(tableName, record, coreFieldNames) {
         if (col.type === 'image') {
           return `
             <div>
-              <span class="font-bold text-slate-700 block mb-1">${col.label}:</span>
+              <span class="font-bold text-slate-700 block mb-1">${fieldLabel(tableName, col)}:</span>
               <div class="inline-flex rounded-lg border border-slate-200 bg-white overflow-hidden shadow-sm">
-                <img src="${val}" alt="${col.label}" class="w-auto h-auto max-w-[220px] max-h-32 object-contain block" onerror="this.src='https://placehold.co/200x140/e2e8f0/475569?text=No+Image'" />
+                <img src="${val}" alt="${fieldLabel(tableName, col)}" class="w-auto h-auto max-w-[220px] max-h-32 object-contain block" onerror="this.src='https://placehold.co/200x140/e2e8f0/475569?text=No+Image'" />
               </div>
             </div>
           `;
@@ -893,15 +933,15 @@ function renderCustomFieldsHTML(tableName, record, coreFieldNames) {
         if (col.type === 'video') {
           return `
             <div class="space-y-1" onclick="event.stopPropagation()">
-              <span class="font-bold text-rose-800 block">🎬 ${col.label}:</span>
+              <span class="font-bold text-rose-800 block">🎬 ${fieldLabel(tableName, col)}:</span>
               ${renderVideoPlayerHTML(val)}
             </div>
           `;
         }
         if (col.type === 'url') {
-          return `<div><strong class="text-slate-800">${col.label}:</strong> <a href="${val}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="text-indigo-700 underline break-all">${val}</a></div>`;
+          return `<div><strong class="text-slate-800">${fieldLabel(tableName, col)}:</strong> <a href="${val}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="text-indigo-700 underline break-all">${val}</a></div>`;
         }
-        return `<div><strong class="text-slate-800">${col.label}:</strong> <span class="text-slate-600">${val}</span></div>`;
+        return `<div><strong class="text-slate-800">${fieldLabel(tableName, col)}:</strong> <span class="text-slate-600">${val}</span></div>`;
       }).join('')}
     </div>
   `;
@@ -1045,7 +1085,7 @@ function renderPublications() {
   const pubOptions = (pubCol && Array.isArray(pubCol.options)) ? pubCol.options : PUB_TYPE_OPTIONS;
   const currentVal = filterSelect ? filterSelect.value : 'ALL';
   if (filterSelect) {
-    filterSelect.innerHTML = `<option value="ALL">Tất cả loại hình</option>` +
+    filterSelect.innerHTML = `<option value="ALL">${tr('All types', 'Tất cả loại hình')}</option>` +
       pubOptions.map(o => `<option value="${o}" ${currentVal === o ? 'selected' : ''}>${o}</option>`).join('');
   }
 
@@ -1075,11 +1115,11 @@ function renderPublications() {
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <span class="px-3 py-1 rounded-full bg-indigo-50 text-indigo-900 group-hover:bg-[#1e3d54] group-hover:text-white text-xs font-bold transition">
-          Chi tiết ${mediaCount > 0 ? `(+${mediaCount})` : ''} ➔
+          ${tr('Details', 'Chi tiết')} ${mediaCount > 0 ? `(+${mediaCount})` : ''} ➔
         </span>
       </div>
     </div>
-  `}).join('') || `<div class="text-center py-10 text-xs text-slate-500">Chưa có công bố nào trong mục này.</div>`;
+  `}).join('') || `<div class="text-center py-10 text-xs text-slate-500">${tr('No publications in this category yet.', 'Chưa có công bố nào trong mục này.')}</div>`;
 }
 
 // 2. PROJECTS -> One clean, searchable grid of sub-projects (table: demos_products)
@@ -1109,7 +1149,7 @@ function renderProjects() {
       .some(v => v && String(v).toLowerCase().includes(query)));
 
   container.innerHTML = list.map(({ prod, rowIndex }) => {
-    const name = prod.name || 'Dự án ANIE';
+    const name = prod.name || tr('ANIE project', 'Dự án ANIE');
     const fallback = `https://placehold.co/640x360/1e3d54/ffffff?text=${encodeURIComponent(name.split(' ').slice(0, 3).join(' '))}`;
     const thumb = prod.thumbnail_url && prod.thumbnail_url.trim() !== '' ? prod.thumbnail_url : fallback;
     const pct = getProjectProgress(prod);
@@ -1121,7 +1161,7 @@ function renderProjects() {
         <img src="${thumb}" alt="${name}" loading="lazy"
              class="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500"
              onerror="this.src='${fallback}'" />
-        ${prod.project_status ? `<span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[11px] font-bold shadow-sm ${statusStyle}">${prod.project_status}</span>` : ''}
+        ${prod.project_status ? `<span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[11px] font-bold shadow-sm ${statusStyle}">${projectStatusLabel(prod.project_status)}</span>` : ''}
       </div>
       <div class="p-5 sm:p-6 flex flex-col flex-1">
         <h3 class="font-extrabold text-slate-900 text-sm sm:text-[15px] leading-snug group-hover:text-[#1e3d54] transition">${name}</h3>
@@ -1131,18 +1171,18 @@ function renderProjects() {
           ${pct === null ? '' : `
           <div class="space-y-1.5">
             <div class="flex items-center justify-between text-[11px] font-semibold">
-              <span class="text-slate-400">Tiến độ</span>
+              <span class="text-slate-400">${tr('Progress', 'Tiến độ')}</span>
               <span class="text-[#1e3d54]">${pct}%</span>
             </div>
-            <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden" role="progressbar" aria-label="Tiến độ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+            <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden" role="progressbar" aria-label="${tr('Progress', 'Tiến độ')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
               <div class="h-full rounded-full ${pct >= 100 ? 'bg-emerald-600' : 'bg-teal-600'}" style="width:${pct}%"></div>
             </div>
           </div>`}
-          <span class="block text-[11px] font-bold text-slate-400 group-hover:text-[#1e3d54] transition">Xem chi tiết dự án →</span>
+          <span class="block text-[11px] font-bold text-slate-400 group-hover:text-[#1e3d54] transition">${tr('View project details →', 'Xem chi tiết dự án →')}</span>
         </div>
       </div>
     </button>
-  `}).join('') || `<div class="col-span-full text-center py-12 text-sm text-slate-500">Không tìm thấy dự án phù hợp.</div>`;
+  `}).join('') || `<div class="col-span-full text-center py-12 text-sm text-slate-500">${tr('No matching projects found.', 'Không tìm thấy dự án phù hợp.')}</div>`;
 }
 
 // 3. TEAM -> One clean grid (role order kept for sorting, no group headings or counters)
@@ -1163,7 +1203,7 @@ function renderPeople() {
     .sort((a, b) => rank(a.person) - rank(b.person) || a.rowIndex - b.rowIndex);
 
   container.innerHTML = list.map(({ person, rowIndex }) => {
-    const displayName = person.name || 'Thành viên ANIE';
+    const displayName = person.name || tr('ANIE member', 'Thành viên ANIE');
     const initials = displayName.split(' ').filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase();
     const fallback = `https://placehold.co/240x240/1e3d54/ffffff?text=${encodeURIComponent(initials || 'ANIE')}`;
     const imgSrc = person.avatar_url && person.avatar_url.trim() !== '' ? person.avatar_url : fallback;
@@ -1177,9 +1217,9 @@ function renderPeople() {
       ${person.title ? `<p class="mt-1 text-xs font-semibold text-teal-700">${person.title}</p>` : ''}
       ${person.academic_rank ? `<p class="mt-0.5 text-[11px] text-slate-500">${person.academic_rank}</p>` : ''}
       ${person.research_focus ? `<p class="mt-3 text-xs text-slate-600 leading-relaxed line-clamp-2">${person.research_focus}</p>` : ''}
-      <span class="mt-4 text-[11px] font-bold text-slate-400 group-hover:text-[#1e3d54] transition">Xem hồ sơ →</span>
+      <span class="mt-4 text-[11px] font-bold text-slate-400 group-hover:text-[#1e3d54] transition">${tr('View profile →', 'Xem hồ sơ →')}</span>
     </button>
-  `}).join('') || `<div class="col-span-full text-center py-12 text-sm text-slate-500">Không tìm thấy thành viên phù hợp.</div>`;
+  `}).join('') || `<div class="col-span-full text-center py-12 text-sm text-slate-500">${tr('No matching members found.', 'Không tìm thấy thành viên phù hợp.')}</div>`;
 }
 
 // 4. COLLABORATION (Shown inside Contact drawer)
@@ -1200,7 +1240,7 @@ function renderCollaboration() {
       <div class="space-y-1.5 flex-1">
         <div class="flex items-center justify-between gap-2">
           <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-[11px] font-bold border border-indigo-200">${item.date_or_spec || ''}</span>
-          <span class="text-[11px] font-bold text-[#1e3d54] group-hover:underline">Chi tiết ${mediaCount > 0 ? `(+${mediaCount})` : ''} ➔</span>
+          <span class="text-[11px] font-bold text-[#1e3d54] group-hover:underline">${tr('Details', 'Chi tiết')} ${mediaCount > 0 ? `(+${mediaCount})` : ''} ➔</span>
         </div>
         <h4 class="font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm pt-0.5 transition">${item.title || ''}</h4>
         <p class="text-xs font-semibold text-teal-700">${item.summary || ''}</p>
@@ -1243,19 +1283,23 @@ function toggleDyslexiaMode() {
   document.getElementById('dyslexiaStatus').textContent = isOn ? 'ON' : 'OFF';
 }
 
-function toggleContactPartnerDrawer() {
+function updatePartnerToggleLabel() {
   const drawer = document.getElementById('contactPartnerDrawer');
   const btn = document.getElementById('btnTogglePartnerDrawer');
+  if (!drawer || !btn) return;
+  btn.textContent = drawer.classList.contains('hidden')
+    ? tr('Or fill in the collaboration form ▾', 'Hoặc gửi biểu mẫu đăng ký hợp tác ▾')
+    : tr('Hide the collaboration form ▴', 'Ẩn biểu mẫu đăng ký hợp tác ▴');
+}
+
+function toggleContactPartnerDrawer() {
+  const drawer = document.getElementById('contactPartnerDrawer');
   if (!drawer) return;
 
   const willOpen = drawer.classList.contains('hidden');
   drawer.classList.toggle('hidden');
 
-  if (btn) {
-    btn.textContent = willOpen
-      ? 'Ẩn biểu mẫu đăng ký hợp tác ▴'
-      : 'Hoặc gửi biểu mẫu đăng ký hợp tác ▾';
-  }
+  updatePartnerToggleLabel();
 
   if (willOpen) {
     requestAnimationFrame(() => {
@@ -1586,11 +1630,11 @@ function openItemDetailModal(tableName, rowIndex) {
   currentDetailIndex = rowIndex;
 
   const schema = (TABLE_SCHEMAS[tableName] || []).filter(col => col.name.toLowerCase() !== 'id');
-  const titleVal = record.name || record.title || record.item_name || 'Chi tiết bản ghi';
+  const titleVal = record.name || record.title || record.item_name || tr('Details', 'Chi tiết bản ghi');
   const badgeVal = record.role_category || record.category || (tableName === 'publications' ? (record.pub_type || record.type) : '') || record.resource_type || record.entry_type || record.project_status || record.phase || tableName;
 
   document.getElementById('detailModalTitle').textContent = titleVal;
-  document.getElementById('detailModalCategoryBadge').textContent = badgeVal;
+  document.getElementById('detailModalCategoryBadge').textContent = tableName === 'demos_products' && badgeVal === record.project_status ? projectStatusLabel(badgeVal) : badgeVal;
 
   const tableRefEl = document.getElementById('detailModalTableRef');
   if (currentPortalMode === 'member') {
@@ -1604,21 +1648,22 @@ function openItemDetailModal(tableName, rowIndex) {
   attrContainer.innerHTML = schema.map(col => {
     const val = record[col.name];
     if (val === undefined || val === null || val === '') return '';
+    const shownVal = col.name === 'project_status' ? projectStatusLabel(val) : val;
     if (col.type === 'image') {
       return `
         <div class="col-span-1 md:col-span-2 flex items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
           <div class="inline-flex items-center justify-center rounded-xl overflow-hidden border border-slate-300 bg-white shrink-0">
-            <img src="${val}" alt="${col.label}" class="w-auto h-auto max-w-[140px] max-h-[110px] object-contain block" onerror="this.src='https://placehold.co/160x160/1e3d54/ffffff?text=ANIE'" />
+            <img src="${val}" alt="${fieldLabel(tableName, col)}" class="w-auto h-auto max-w-[140px] max-h-[110px] object-contain block" onerror="this.src='https://placehold.co/160x160/1e3d54/ffffff?text=ANIE'" />
           </div>
           <div>
-            <div class="text-[11px] font-bold uppercase text-slate-400">${col.label}</div>
+            <div class="text-[11px] font-bold uppercase text-slate-400">${fieldLabel(tableName, col)}</div>
             <div class="text-sm font-extrabold text-slate-900 mt-0.5">${titleVal}</div>
           </div>
         </div>
       `;
     }
     if (col.type === 'video') {
-      const cleanVideoLabel = col.name === 'video_url' ? 'Video Demo' : col.label.replace(/\s*\(.*?\)\s*/g, '').trim();
+      const cleanVideoLabel = col.name === 'video_url' ? 'Video Demo' : fieldLabel(tableName, col).replace(/\s*\(.*?\)\s*/g, '').trim();
       return `
         <div class="col-span-1 md:col-span-2 bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
           <div class="text-[11px] font-bold uppercase text-rose-700 flex items-center gap-1.5">
@@ -1631,7 +1676,7 @@ function openItemDetailModal(tableName, rowIndex) {
     if (col.type === 'multiselect') {
       return `
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-          <div class="text-[11px] font-bold uppercase text-slate-500">${col.label}</div>
+          <div class="text-[11px] font-bold uppercase text-slate-500">${fieldLabel(tableName, col)}</div>
           <div class="flex flex-wrap gap-1.5 mt-1">${splitMultiValue(val).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${t}</span>`).join('')}</div>
         </div>
       `;
@@ -1639,22 +1684,22 @@ function openItemDetailModal(tableName, rowIndex) {
     if (col.type === 'url') {
       return `
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-          <div class="text-[11px] font-bold uppercase text-slate-500">${col.label}</div>
+          <div class="text-[11px] font-bold uppercase text-slate-500">${fieldLabel(tableName, col)}</div>
           <a href="${val}" target="_blank" rel="noopener" class="text-indigo-700 font-semibold underline break-all mt-0.5 block">${val}</a>
         </div>
       `;
     }
     return `
       <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-        <div class="text-[11px] font-bold uppercase text-slate-500">${col.label}</div>
-        <div class="text-slate-900 font-medium mt-0.5 whitespace-pre-line leading-relaxed">${val}</div>
+        <div class="text-[11px] font-bold uppercase text-slate-500">${fieldLabel(tableName, col)}</div>
+        <div class="text-slate-900 font-medium mt-0.5 whitespace-pre-line leading-relaxed">${shownVal}</div>
       </div>
     `;
   }).join('');
 
   // Extended Notes
   const notesEl = document.getElementById('detailModalRichNotes');
-  const fallbackNote = record.extended_notes || record.content || record.description || record.notes || record.bio || 'Chưa có thuyết minh bổ sung.';
+  const fallbackNote = record.extended_notes || record.content || record.description || record.notes || record.bio || tr('No abstract yet.', 'Chưa có thuyết minh bổ sung.');
   notesEl.textContent = fallbackNote;
   const notesInput = document.getElementById('detailExtendedNotesInput');
   if (notesInput) notesInput.value = record.extended_notes || fallbackNote;
@@ -1663,30 +1708,41 @@ function openItemDetailModal(tableName, rowIndex) {
   const extraImages = Array.isArray(record.extra_images) ? record.extra_images : [];
   const gallerySection = document.getElementById('detailGallerySection');
   const galleryContainer = document.getElementById('detailModalGallery');
-  document.getElementById('detailGalleryCount').textContent = `${extraImages.length} hình ảnh`;
+  document.getElementById('detailGalleryCount').textContent = `${extraImages.length} ${tr(extraImages.length === 1 ? 'image' : 'images', 'hình ảnh')}`;
 
   if (extraImages.length === 0 && currentPortalMode !== 'member') {
     gallerySection.classList.add('hidden');
   } else {
     gallerySection.classList.remove('hidden');
+    // Uniform 4:3 thumbnails (cropped to fill); click opens the full image. Long captions are clamped to 3 lines.
     galleryContainer.innerHTML = extraImages.length > 0 ? extraImages.map((img, idx) => `
-      <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5 flex flex-col justify-between gap-2">
-        <div class="flex items-center justify-center rounded-lg overflow-hidden bg-white border border-slate-200">
-          <img src="${img.url}" alt="${img.caption || ''}" class="w-auto h-auto max-w-full max-h-48 object-contain block" onerror="this.src='https://placehold.co/300x200/e2e8f0/475569?text=Image'" />
-        </div>
-        <div class="flex items-center justify-between gap-2 px-1">
-          <span class="text-[11px] font-medium text-slate-700">${img.caption || 'Hình minh họa'}</span>
-          ${currentPortalMode === 'member' ? `<button onclick="removeDetailGalleryImage(${idx})" class="text-[11px] text-rose-600 hover:underline font-bold">Xóa</button>` : ''}
+      <div class="rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col">
+        <button type="button" onclick="openImageLightbox(${idx})" title="${tr('View full image', 'Xem ảnh đầy đủ')}"
+          class="group relative block w-full aspect-[4/3] bg-slate-100 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
+          <img src="${img.url}" alt="${String(img.caption || '').replace(/"/g, '&quot;')}" loading="lazy"
+            class="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300"
+            onerror="this.src='https://placehold.co/400x300/e2e8f0/475569?text=Image'" />
+          <span class="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/60 text-white opacity-0 group-hover:opacity-100 transition" aria-hidden="true">
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+          </span>
+        </button>
+        <div class="p-3 flex flex-col gap-1.5 flex-1">
+          <p class="caption-clamp text-[11px] font-medium text-slate-700 leading-relaxed line-clamp-3 whitespace-pre-line">${img.caption || tr('Illustration', 'Hình minh họa')}</p>
+          <div class="flex items-center justify-between gap-2 mt-auto">
+            <button type="button" onclick="toggleCaption(this)" class="caption-more hidden text-[11px] font-bold text-teal-700 hover:underline">${tr('See more →', 'Xem thêm →')}</button>
+            ${currentPortalMode === 'member' ? `<button onclick="removeDetailGalleryImage(${idx})" class="ml-auto text-[11px] text-rose-600 hover:underline font-bold">Xóa</button>` : ''}
+          </div>
         </div>
       </div>
     `).join('') : `<div class="col-span-full text-center py-4 text-slate-400">Chưa có hình ảnh minh họa bổ sung nào.</div>`;
+    revealCaptionToggles(galleryContainer);
   }
 
   // Extra Videos
   const extraVideos = Array.isArray(record.extra_videos) ? record.extra_videos : [];
   const videosSection = document.getElementById('detailVideosSection');
   const videosContainer = document.getElementById('detailModalVideos');
-  document.getElementById('detailVideosCount').textContent = `${extraVideos.length} video`;
+  document.getElementById('detailVideosCount').textContent = `${extraVideos.length} ${tr(extraVideos.length === 1 ? 'video' : 'videos', 'video')}`;
 
   if (extraVideos.length === 0 && currentPortalMode !== 'member') {
     videosSection.classList.add('hidden');
@@ -1696,7 +1752,7 @@ function openItemDetailModal(tableName, rowIndex) {
       <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col justify-between gap-2 md:col-span-2">
         ${renderVideoPlayerHTML(vid.url)}
         <div class="flex items-center justify-between gap-2 px-1">
-          <span class="text-[11px] font-semibold text-slate-700">${vid.caption || 'Video minh họa'}</span>
+          <span class="text-[11px] font-semibold text-slate-700">${vid.caption || tr('Video', 'Video minh họa')}</span>
           ${currentPortalMode === 'member' ? `<button onclick="removeDetailVideo(${idx})" class="text-[11px] text-rose-600 hover:underline font-bold shrink-0">Xóa</button>` : ''}
         </div>
       </div>
@@ -1707,7 +1763,7 @@ function openItemDetailModal(tableName, rowIndex) {
   const extraLinks = Array.isArray(record.extra_links) ? record.extra_links : [];
   const linksSection = document.getElementById('detailLinksSection');
   const linksContainer = document.getElementById('detailModalLinks');
-  document.getElementById('detailLinksCount').textContent = `${extraLinks.length} liên kết`;
+  document.getElementById('detailLinksCount').textContent = `${extraLinks.length} ${tr(extraLinks.length === 1 ? 'link' : 'links', 'liên kết')}`;
 
   if (extraLinks.length === 0 && currentPortalMode !== 'member') {
     linksSection.classList.add('hidden');
@@ -1738,7 +1794,76 @@ function openItemDetailModal(tableName, rowIndex) {
   lucide.createIcons();
 }
 
+// "See more" only appears on captions that are actually cut off.
+function revealCaptionToggles(root) {
+  requestAnimationFrame(() => root.querySelectorAll('.caption-clamp').forEach(p => {
+    const btn = p.parentElement.querySelector('.caption-more');
+    if (btn) btn.classList.toggle('hidden', p.scrollHeight <= p.clientHeight + 1);
+  }));
+}
+
+function toggleCaption(btn) {
+  const p = btn.closest('div').parentElement.querySelector('.caption-clamp');
+  const expanded = p.classList.toggle('line-clamp-3') === false;
+  btn.textContent = expanded ? tr('Show less', 'Thu gọn') : tr('See more →', 'Xem thêm →');
+}
+
+// Full-size image viewer for the detail gallery (Esc / click outside to close, ← → to browse).
+function openImageLightbox(startIdx) {
+  const record = (db[currentDetailTable] || [])[currentDetailIndex];
+  const images = record && Array.isArray(record.extra_images) ? record.extra_images : [];
+  if (!images.length) return;
+  let idx = startIdx;
+  closeImageLightbox();
+  const box = document.createElement('div');
+  box.id = 'imageLightbox';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.style.cssText = 'position:fixed;inset:0;z-index:70;background:rgba(15,23,42,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.25rem;gap:.75rem';
+  const navBtn = 'p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition';
+  box.innerHTML = `
+    <button type="button" data-lb="close" class="${navBtn} absolute top-4 right-4" title="${tr('Close', 'Đóng')}"><i data-lucide="x" class="w-5 h-5"></i></button>
+    ${images.length > 1 ? `
+    <button type="button" data-lb="prev" class="${navBtn} absolute left-3 top-1/2 -translate-y-1/2" title="${tr('Previous', 'Ảnh trước')}"><i data-lucide="chevron-left" class="w-6 h-6"></i></button>
+    <button type="button" data-lb="next" class="${navBtn} absolute right-3 top-1/2 -translate-y-1/2" title="${tr('Next', 'Ảnh sau')}"><i data-lucide="chevron-right" class="w-6 h-6"></i></button>` : ''}
+    <img data-lb="img" alt="" style="max-width:min(92vw,1400px);max-height:78vh;object-fit:contain;border-radius:.75rem;background:#fff" />
+    <div data-lb="cap" class="max-w-3xl max-h-[14vh] overflow-y-auto text-center text-sm text-slate-100 leading-relaxed whitespace-pre-line px-2"></div>
+    <div data-lb="count" class="text-xs text-slate-400"></div>`;
+  const show = () => {
+    const img = images[idx];
+    box.querySelector('[data-lb="img"]').src = img.url;
+    box.querySelector('[data-lb="img"]').alt = img.caption || '';
+    box.querySelector('[data-lb="cap"]').textContent = img.caption || '';
+    box.querySelector('[data-lb="count"]').textContent = images.length > 1 ? `${idx + 1} / ${images.length}` : '';
+  };
+  const step = d => { idx = (idx + d + images.length) % images.length; show(); };
+  box.addEventListener('click', e => {
+    const act = e.target.closest('[data-lb]')?.dataset.lb;
+    if (act === 'prev') step(-1);
+    else if (act === 'next') step(1);
+    else if (act === 'close' || e.target === box) closeImageLightbox();
+  });
+  box._onKey = e => {
+    if (e.key === 'Escape') { e.stopPropagation(); closeImageLightbox(); }
+    else if (e.key === 'ArrowLeft' && images.length > 1) step(-1);
+    else if (e.key === 'ArrowRight' && images.length > 1) step(1);
+  };
+  document.addEventListener('keydown', box._onKey, true);
+  document.body.appendChild(box);
+  show();
+  lucide.createIcons();
+  box.querySelector('[data-lb="close"]').focus();
+}
+
+function closeImageLightbox() {
+  const box = document.getElementById('imageLightbox');
+  if (!box) return;
+  document.removeEventListener('keydown', box._onKey, true);
+  box.remove();
+}
+
 function closeItemDetailModal() {
+  closeImageLightbox();
   document.getElementById('itemDetailModal').classList.add('hidden');
 }
 
@@ -2150,9 +2275,9 @@ async function submitQuickPartnerForm(e) {
     });
     form.reset();
     renderAllSections();
-    showFeedback('Đã ghi nhận thông tin liên hệ & đăng ký hợp tác thành công!', true);
+    showFeedback(tr('Thank you! Your collaboration request has been received.', 'Đã ghi nhận thông tin liên hệ & đăng ký hợp tác thành công!'), true);
   } catch (err) {
-    showFeedback('Không gửi được: ' + err.message, false);
+    showFeedback(tr('Could not send: ', 'Không gửi được: ') + err.message, false);
   } finally {
     if (btn) btn.disabled = false;
   }

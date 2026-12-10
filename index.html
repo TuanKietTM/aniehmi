@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" class="scroll-smooth">
+<html lang="en" class="scroll-smooth">
 
 <head>
     <meta charset="UTF-8" />
@@ -26,16 +26,41 @@
         <div class="max-w-6xl mx-auto flex flex-wrap justify-between items-center gap-2">
             <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-teal-400"></span>
-                <span class="font-semibold tracking-wide text-white">ANIE – AI for Neurodiversity and Inclusive
+                <span class="font-semibold tracking-wide text-white"
+                    data-vi="ANIE – Trí tuệ nhân tạo cho Đa dạng thần kinh và Giáo dục hòa nhập">ANIE – AI for
+                    Neurodiversity and Inclusive
                     Education</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <!-- Neuro-Inclusive Dyslexia Font Toggle -->
                 <button id="btnDyslexia" onclick="toggleDyslexiaMode()"
                     class="px-2.5 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-white border border-white/20 flex items-center gap-1 transition"
-                    title="Bật font Lexend & giãn dòng hỗ trợ Dyslexia">
+                    title="Turn on the Lexend font and wider spacing for dyslexia"
+                    data-vi-title="Bật phông Lexend và giãn dòng hỗ trợ người đọc có chứng khó đọc">
                     <span>Dyslexia Font: <strong id="dyslexiaStatus">OFF</strong></span>
                 </button>
+
+                <!-- Language menu: the site is written in English; other languages are machine-translated (Google Translate) -->
+                <label
+                    class="notranslate flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/20 transition cursor-pointer"
+                    translate="no" title="Language / Ngôn ngữ">
+                    <i data-lucide="languages" class="w-3.5 h-3.5"></i>
+                    <span class="sr-only">Language</span>
+                    <select id="langSelect" onchange="setSiteLanguage(this.value)"
+                        class="bg-transparent text-white text-xs font-semibold focus:outline-none cursor-pointer">
+                        <option class="text-slate-900" value="en">English</option>
+                        <option class="text-slate-900" value="vi">Tiếng Việt</option>
+                        <option class="text-slate-900" value="zh-CN">中文 (简体)</option>
+                        <option class="text-slate-900" value="ja">日本語</option>
+                        <option class="text-slate-900" value="ko">한국어</option>
+                        <option class="text-slate-900" value="fr">Français</option>
+                        <option class="text-slate-900" value="de">Deutsch</option>
+                        <option class="text-slate-900" value="es">Español</option>
+                        <option class="text-slate-900" value="ru">Русский</option>
+                        <option class="text-slate-900" value="th">ไทย</option>
+                    </select>
+                </label>
+                <div id="google_translate_element" class="hidden" aria-hidden="true"></div>
             </div>
         </div>
     </div>
@@ -46,25 +71,31 @@
         <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
             <a href="#home" onclick="switchSection('home'); return false;"
                 class="flex items-center gap-3 select-none shrink-0">
-                <span class="text-3xl font-black text-[#26547c] leading-none tracking-[0.04em]">ANIE</span>
+                <span class="notranslate text-3xl font-black text-[#26547c] leading-none tracking-[0.04em]"
+                    translate="no">ANIE</span>
                 <span
                     class="hidden lg:block text-[9px] font-bold uppercase leading-tight text-[#26547c] max-w-[11rem]">AI
                     for Neurodiversity &amp; Inclusive Education</span>
             </a>
 
-            <button id="navToggle" type="button" aria-label="Mở menu" aria-expanded="false" aria-controls="navMenu"
+            <button id="navToggle" type="button" aria-label="Open menu" data-vi-aria-label="Mở menu"
+                aria-expanded="false" aria-controls="navMenu"
                 class="md:hidden p-2 rounded-lg text-[#1e3d54] hover:bg-slate-100 transition">
                 <i data-lucide="menu" class="w-6 h-6"></i>
             </button>
 
             <div id="navBackdrop" class="nav-backdrop" aria-hidden="true"></div>
-            <nav id="navMenu" class="nav-menu" aria-label="Điều hướng chính">
-                <button onclick="switchSection('home')" id="nav-home" class="emog-nav-btn active-nav">Home</button>
-                <button onclick="switchSection('publications')" id="nav-publications"
-                    class="emog-nav-btn">Publications</button>
-                <button onclick="switchSection('projects')" id="nav-projects" class="emog-nav-btn">Projects</button>
-                <button onclick="switchSection('teams')" id="nav-teams" class="emog-nav-btn">Team</button>
-                <button onclick="switchSection('contact')" id="nav-contact" class="emog-nav-btn">Contact</button>
+            <nav id="navMenu" class="nav-menu" aria-label="Main navigation" data-vi-aria-label="Điều hướng chính">
+                <button onclick="switchSection('home')" id="nav-home" class="emog-nav-btn active-nav"
+                    data-vi="Trang chủ">Home</button>
+                <button onclick="switchSection('publications')" id="nav-publications" class="emog-nav-btn"
+                    data-vi="Công bố khoa học">Publications</button>
+                <button onclick="switchSection('projects')" id="nav-projects" class="emog-nav-btn"
+                    data-vi="Dự án">Projects</button>
+                <button onclick="switchSection('teams')" id="nav-teams" class="emog-nav-btn"
+                    data-vi="Đội ngũ">Team</button>
+                <button onclick="switchSection('contact')" id="nav-contact" class="emog-nav-btn"
+                    data-vi="Liên hệ">Contact</button>
             </nav>
         </div>
     </header>
@@ -84,27 +115,27 @@
                 <span class="anie-blob b2" aria-hidden="true"></span>
                 <div class="max-w-4xl mx-auto" data-aos="fade-up" data-aos-delay="200">
                     <h1 class="hero-line-1 mb-0">We are</h1>
-                    <h1 class="hero-line-2 mb-5">ANIE</h1>
-                    <h4 class="hero-line-3 mb-2">AI for Neurodiversity and Inclusive Education Research Group</h4>
-                    <p class="text-sm sm:text-base text-slate-600 font-light">
-                        Nhóm nghiên cứu về Trí tuệ nhân tạo cho Đa dạng thần kinh và Giáo dục hòa nhập
-                    </p>
+                    <h1 class="hero-line-2 mb-5 notranslate" translate="no">ANIE</h1>
+                    <h4 class="hero-line-3 mb-2"
+                        data-vi="Nhóm nghiên cứu Trí tuệ nhân tạo cho Đa dạng thần kinh và Giáo dục hòa nhập">AI for
+                        Neurodiversity and Inclusive Education Research Group</h4>
                     <div class="flex flex-wrap items-center justify-center gap-3 mt-8">
                         <button onclick="switchSection('projects')"
                             class="px-5 py-2.5 rounded-full bg-[#1e3d54] hover:bg-[#152d40] text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-sm hover:-translate-y-0.5 transition">
-                            <i data-lucide="folder-kanban" class="w-4 h-4"></i><span>Khám phá các Dự án</span>
+                            <i data-lucide="folder-kanban" class="w-4 h-4"></i><span
+                                data-vi="Khám phá các dự án">Explore our Projects</span>
                         </button>
                         <button onclick="switchSection('publications')"
                             class="px-5 py-2.5 rounded-full bg-white/90 hover:bg-white text-slate-800 border border-slate-300 text-xs sm:text-sm font-bold flex items-center gap-2 hover:-translate-y-0.5 transition">
-                            <i data-lucide="book-open" class="w-4 h-4 text-teal-700"></i><span>Xem Công bố khoa
-                                học</span>
+                            <i data-lucide="book-open" class="w-4 h-4 text-teal-700"></i><span
+                                data-vi="Xem công bố khoa học">View our Publications</span>
                         </button>
                     </div>
                 </div>
                 <a href="#homeIntro"
                     onclick="document.getElementById('homeIntro').scrollIntoView({behavior:'smooth'}); return false;"
                     class="scroll-hint absolute bottom-6 left-1/2 -translate-x-1/2 text-[#1e3d54]"
-                    aria-label="Cuộn xuống">
+                    aria-label="Scroll down" data-vi-aria-label="Cuộn xuống">
                     <i data-lucide="chevrons-down" class="w-6 h-6"></i>
                 </a>
             </div>
@@ -112,140 +143,162 @@
             <!-- Hero Intro Band -->
             <div id="homeIntro" class="bg-slate-50/80 border-b border-slate-200/80 py-10 sm:py-14 px-4">
                 <div class="max-w-6xl mx-auto space-y-8">
-                    <div class="max-w-3xl mx-auto text-center space-y-4">
-                        <span
-                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-bold tracking-wide">
-                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                            <span>Human-Centered AI • Multimodal Neurodiversity Research</span>
-                        </span>
-                        <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
-                            Thấu hiểu Đa dạng Thần kinh bằng Dữ liệu Đa phương thức & AI Thích ứng
+                    <div class="max-w-3xl mx-auto text-center space-y-5">
+                        <!-- The name spelled out: A·N·I·E (kept in English in every language, like the acronym) -->
+                        <div class="notranslate inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm text-[11px] sm:text-xs font-semibold text-slate-600 tracking-wide"
+                            translate="no">
+                            <span class="whitespace-nowrap"><span class="text-indigo-800 font-black">A</span>I</span>
+                            <span class="text-slate-300" aria-hidden="true">·</span>
+                            <span class="whitespace-nowrap"><span class="text-teal-700 font-black">N</span>eurodiversity</span>
+                            <span class="text-slate-300" aria-hidden="true">·</span>
+                            <span class="whitespace-nowrap"><span class="text-amber-600 font-black">I</span>nclusive</span>
+                            <span class="text-slate-300" aria-hidden="true">·</span>
+                            <span class="whitespace-nowrap"><span class="text-emerald-700 font-black">E</span>ducation</span>
+                        </div>
+                        <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight"
+                            data-vi="Thấu hiểu từng trẻ. <span class=&quot;block text-teal-700&quot;>Để mọi trẻ đều được hòa nhập.</span>">
+                            Understanding every child. <span class="block text-teal-700">So every child
+                                belongs.</span>
                         </h2>
-                        <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
-                            ANIE kết hợp <strong>Eye-Tracking</strong>, <strong>EEG</strong>, <strong>Computer
-                                Vision</strong> và <strong>Adaptive HCI</strong> để nghiên cứu, sàng lọc và hỗ trợ cá
-                            nhân hóa cho trẻ gặp khó khăn về Đọc, Viết, Toán cùng các trạng thái chú ý – phát triển thần
-                            kinh (ADHD, ASD).
+                        <p class="text-sm sm:text-base text-slate-600 leading-relaxed"
+                            data-vi="ANIE phát triển <strong class=&quot;text-indigo-800&quot;>các hệ thống AI thấu hiểu trẻ</strong>, tiếp cận <strong class=&quot;text-teal-700&quot;>đa dạng thần kinh</strong> như sự khác biệt chứ không phải khiếm khuyết, và chuyển hóa hiểu biết đó thành <strong class=&quot;text-emerald-700&quot;>giáo dục thích ứng</strong>, giúp mọi trẻ <strong class=&quot;text-amber-600&quot;>hòa nhập</strong> với trường học và cộng đồng.">
+                            ANIE builds <strong class="text-indigo-800">AI systems that understand children</strong>,
+                            embraces <strong class="text-teal-700">neurodiversity</strong> as difference rather than
+                            deficit, and turns that understanding into <strong class="text-emerald-700">adaptive
+                                education</strong> that helps every child <strong class="text-amber-600">belong</strong> in
+                            school and community.
                         </p>
                     </div>
 
-                    <!-- 4 Pillars of A - N - I - E (Visual-first, concise) -->
+                    <!-- The four pillars of A-N-I-E: AI · Neurodiversity · Inclusive · Education -->
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 pt-4">
-                        <!-- A -->
+                        <!-- A – AI -->
                         <div data-aos="fade-up" data-aos-delay="100"
-                            class="emog-card rounded-2xl border border-slate-200/90 bg-white p-6 flex flex-col justify-between">
-                            <div>
-                                <div
-                                    class="w-10 h-10 rounded-xl bg-indigo-900 text-white font-black text-lg flex items-center justify-center mb-4">
-                                    A</div>
-                                <h3 class="font-extrabold text-slate-900 text-base">AI & Human-Centered Tech</h3>
-                                <p class="text-xs text-slate-600 mt-2 leading-relaxed">
-                                    AI, Computer Vision, HCI và phân tích tín hiệu sinh lý (Eye-tracking, EEG) thiết kế
-                                    xoay quanh người học.
-                                </p>
+                            class="emog-card rounded-2xl border border-slate-200/90 bg-white p-6 flex flex-col">
+                            <div class="flex items-center gap-3">
+                                <div class="notranslate w-11 h-11 rounded-xl bg-indigo-900 text-white font-black text-xl flex items-center justify-center shrink-0"
+                                    translate="no">A</div>
+                                <div>
+                                    <h3 class="font-extrabold text-slate-900 text-base leading-tight"
+                                        data-vi="Trí tuệ nhân tạo">AI</h3>
+                                    <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-700 mt-0.5"
+                                        data-vi="AI thấu hiểu trẻ">understands children</p>
+                                </div>
                             </div>
-                            <div
-                                class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap gap-1.5 text-[10px] font-bold text-indigo-800">
-                                <span class="px-2 py-0.5 rounded-full bg-indigo-50">Gaze</span>
-                                <span class="px-2 py-0.5 rounded-full bg-indigo-50">EEG</span>
-                                <span class="px-2 py-0.5 rounded-full bg-indigo-50">Handwriting CV</span>
-                                <span class="px-2 py-0.5 rounded-full bg-indigo-50">Adaptive HCI</span>
-                            </div>
-                        </div>
-
-                        <!-- N -->
-                        <div data-aos="fade-up" data-aos-delay="200"
-                            class="emog-card rounded-2xl border border-slate-200/90 bg-white p-6 flex flex-col justify-between">
-                            <div>
+                            <p class="text-xs sm:text-[13px] text-slate-600 mt-4 leading-relaxed"
+                                data-vi="Hệ thống AI phân tích chuyển động mắt, hoạt động não bộ và chữ viết tay để thấu hiểu cách mỗi trẻ tư duy, học tập và duy trì sự chú ý.">
+                                AI systems that analyze gaze, brain activity and handwriting to understand how each
+                                child thinks, learns and pays attention.</p>
+                            <div class="mt-auto pt-4">
                                 <div
-                                    class="w-10 h-10 rounded-xl bg-teal-700 text-white font-black text-lg flex items-center justify-center mb-4">
-                                    N</div>
-                                <h3 class="font-extrabold text-slate-900 text-base">Neurodiversity</h3>
-                                <p class="text-xs text-slate-600 mt-2 leading-relaxed">
-                                    Nghiên cứu <em>Dyslexia, Dyscalculia, Dysgraphia</em> và <em>ADHD, ASD</em> thông
-                                    qua trạng thái nhận thức & hành vi tương tác.
-                                </p>
-                            </div>
-                            <div
-                                class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap gap-1.5 text-[10px] font-bold text-teal-800">
-                                <span class="px-2 py-0.5 rounded-full bg-teal-50">Reading</span>
-                                <span class="px-2 py-0.5 rounded-full bg-teal-50">Writing</span>
-                                <span class="px-2 py-0.5 rounded-full bg-teal-50">Math</span>
-                                <span class="px-2 py-0.5 rounded-full bg-teal-50">Attention / ASD</span>
-                            </div>
-                        </div>
-
-                        <!-- I (Visual 5-step loop) -->
-                        <div data-aos="fade-up" data-aos-delay="300"
-                            class="emog-card rounded-2xl border border-slate-200/90 bg-white p-6 flex flex-col justify-between">
-                            <div>
-                                <div
-                                    class="w-10 h-10 rounded-xl bg-amber-600 text-white font-black text-lg flex items-center justify-center mb-4">
-                                    I</div>
-                                <h3 class="font-extrabold text-slate-900 text-base">Individualized Loop</h3>
-                                <div
-                                    class="mt-3 bg-gradient-to-b from-amber-50/90 to-orange-50/50 p-2.5 rounded-xl border border-amber-200/80">
-                                    <div
-                                        class="relative pl-5 space-y-1.5 before:content-[''] before:absolute before:left-[9px] before:top-2 before:bottom-2 before:w-0.5 before:bg-amber-300">
-                                        <div
-                                            class="relative flex items-center justify-between bg-white px-2.5 py-1 rounded-md border border-amber-200/80 text-[11px]">
-                                            <span
-                                                class="absolute -left-[19px] w-4 h-4 rounded-full bg-amber-600 text-white text-[9px] font-extrabold flex items-center justify-center">1</span>
-                                            <span class="font-bold text-slate-800">Sàng lọc</span>
-                                            <span class="text-[9px] font-semibold text-amber-700">Screening</span>
-                                        </div>
-                                        <div
-                                            class="relative flex items-center justify-between bg-white px-2.5 py-1 rounded-md border border-amber-200/80 text-[11px]">
-                                            <span
-                                                class="absolute -left-[19px] w-4 h-4 rounded-full bg-amber-600 text-white text-[9px] font-extrabold flex items-center justify-center">2</span>
-                                            <span class="font-bold text-slate-800">Hồ sơ cá nhân</span>
-                                            <span class="text-[9px] font-semibold text-amber-700">Profile</span>
-                                        </div>
-                                        <div
-                                            class="relative flex items-center justify-between bg-white px-2.5 py-1 rounded-md border border-teal-300 text-[11px]">
-                                            <span
-                                                class="absolute -left-[19px] w-4 h-4 rounded-full bg-teal-600 text-white text-[9px] font-extrabold flex items-center justify-center">3</span>
-                                            <span class="font-bold text-teal-900">Can thiệp cá nhân hóa</span>
-                                            <span class="text-[9px] font-semibold text-teal-700">AI/HCI</span>
-                                        </div>
-                                        <div
-                                            class="relative flex items-center justify-between bg-white px-2.5 py-1 rounded-md border border-amber-200/80 text-[11px]">
-                                            <span
-                                                class="absolute -left-[19px] w-4 h-4 rounded-full bg-amber-600 text-white text-[9px] font-extrabold flex items-center justify-center">4</span>
-                                            <span class="font-bold text-slate-800">Theo dõi tiến bộ</span>
-                                            <span class="text-[9px] font-semibold text-amber-700">Tracking</span>
-                                        </div>
-                                        <div
-                                            class="relative flex items-center justify-between bg-amber-600 text-white px-2.5 py-1 rounded-md text-[11px]">
-                                            <span
-                                                class="absolute -left-[19px] w-4 h-4 rounded-full bg-indigo-900 text-white text-[9px] font-extrabold flex items-center justify-center">5</span>
-                                            <span class="font-bold">Điều chỉnh hỗ trợ</span>
-                                            <span class="text-[9px] font-semibold bg-white/20 px-1.5 rounded">↻
-                                                B2</span>
-                                        </div>
-                                    </div>
+                                    class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-indigo-800">
+                                    <span class="px-2 py-0.5 rounded-full bg-indigo-50"
+                                        data-vi="Theo dõi mắt">Eye-tracking</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-indigo-50">EEG</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-indigo-50"
+                                        data-vi="Thị giác máy tính">Computer Vision</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-indigo-50" data-vi="HCI thích ứng">Adaptive
+                                        HCI</span>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- E -->
-                        <div data-aos="fade-up" data-aos-delay="400"
-                            class="emog-card rounded-2xl border border-slate-200/90 bg-white p-6 flex flex-col justify-between">
-                            <div>
-                                <div
-                                    class="w-10 h-10 rounded-xl bg-emerald-700 text-white font-black text-lg flex items-center justify-center mb-4">
-                                    E</div>
-                                <h3 class="font-extrabold text-slate-900 text-base">Inclusive Ecosystem</h3>
-                                <p class="text-xs text-slate-600 mt-2 leading-relaxed">
-                                    Kết nối liên ngành giữa Công nghệ (ANIE), Giáo dục đặc biệt và Tâm lý học lâm sàng
-                                    tới Trường tiểu học, Trung tâm hòa nhập & Gia đình.
-                                </p>
+                        <!-- N – Neurodiversity -->
+                        <div data-aos="fade-up" data-aos-delay="200"
+                            class="emog-card rounded-2xl border border-slate-200/90 bg-white p-6 flex flex-col">
+                            <div class="flex items-center gap-3">
+                                <div class="notranslate w-11 h-11 rounded-xl bg-teal-700 text-white font-black text-xl flex items-center justify-center shrink-0"
+                                    translate="no">N</div>
+                                <div>
+                                    <h3 class="font-extrabold text-slate-900 text-base leading-tight"
+                                        data-vi="Đa dạng thần kinh">Neurodiversity</h3>
+                                    <p class="text-[11px] font-bold uppercase tracking-wider text-teal-700 mt-0.5"
+                                        data-vi="Khác biệt, không phải khiếm khuyết">Different, not deficient</p>
+                                </div>
                             </div>
-                            <div
-                                class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap gap-1.5 text-[10px] font-bold text-emerald-800">
-                                <span class="px-2 py-0.5 rounded-full bg-emerald-50">Trường học</span>
-                                <span class="px-2 py-0.5 rounded-full bg-emerald-50">Trung tâm GD</span>
-                                <span class="px-2 py-0.5 rounded-full bg-emerald-50">Gia đình</span>
+                            <p class="text-xs sm:text-[13px] text-slate-600 mt-4 leading-relaxed"
+                                data-vi="Chúng tôi tiếp cận chứng khó đọc, khó học toán, khó viết, ADHD và tự kỷ như những biến thể tự nhiên trong cách não bộ học tập.">
+                                We study dyslexia, dyscalculia, dysgraphia, ADHD and autism as natural variations in how
+                                brains learn.</p>
+                            <div class="mt-auto pt-4">
+                                <div
+                                    class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-teal-800">
+                                    <span class="px-2 py-0.5 rounded-full bg-teal-50" data-vi="Khó đọc">Dyslexia</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-teal-50"
+                                        data-vi="Khó học toán">Dyscalculia</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-teal-50"
+                                        data-vi="Khó viết">Dysgraphia</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-teal-50">ADHD</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-teal-50">ASD</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- I – Inclusive -->
+                        <div data-aos="fade-up" data-aos-delay="300"
+                            class="emog-card rounded-2xl border border-slate-200/90 bg-white p-6 flex flex-col">
+                            <div class="flex items-center gap-3">
+                                <div class="notranslate w-11 h-11 rounded-xl bg-amber-600 text-white font-black text-xl flex items-center justify-center shrink-0"
+                                    translate="no">I</div>
+                                <div>
+                                    <h3 class="font-extrabold text-slate-900 text-base leading-tight"
+                                        data-vi="Hòa nhập">Inclusive</h3>
+                                    <p class="text-[11px] font-bold uppercase tracking-wider text-amber-700 mt-0.5"
+                                        data-vi="Mọi trẻ đều thuộc về cộng đồng">Every child belongs</p>
+                                </div>
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-slate-600 mt-4 leading-relaxed"
+                                data-vi="Hỗ trợ trẻ có khác biệt về học tập tham gia trọn vẹn vào đời sống học đường, gia đình và cộng đồng, bình đẳng cùng các bạn đồng trang lứa.">
+                                Helping children with learning differences take full part in school, family and
+                                community life, alongside their peers.</p>
+                            <div class="mt-auto pt-4">
+                                <div
+                                    class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-amber-800">
+                                    <span class="px-2 py-0.5 rounded-full bg-amber-50" data-vi="Hòa nhập xã hội">Social
+                                        inclusion</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-amber-50"
+                                        data-vi="Trường học">School</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-amber-50" data-vi="Gia đình">Family</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-amber-50"
+                                        data-vi="Cộng đồng">Community</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- E – Education -->
+                        <div data-aos="fade-up" data-aos-delay="400"
+                            class="emog-card rounded-2xl border border-slate-200/90 bg-white p-6 flex flex-col">
+                            <div class="flex items-center gap-3">
+                                <div class="notranslate w-11 h-11 rounded-xl bg-emerald-700 text-white font-black text-xl flex items-center justify-center shrink-0"
+                                    translate="no">E</div>
+                                <div>
+                                    <h3 class="font-extrabold text-slate-900 text-base leading-tight"
+                                        data-vi="Giáo dục">Education</h3>
+                                    <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 mt-0.5"
+                                        data-vi="Hỗ trợ thích ứng">Support that adapts</p>
+                                </div>
+                            </div>
+                            <p class="text-xs sm:text-[13px] text-slate-600 mt-4 leading-relaxed"
+                                data-vi="Kết quả sàng lọc sớm được chuyển hóa thành hỗ trợ học tập cá nhân hóa, liên tục điều chỉnh theo sự phát triển của trẻ.">
+                                Early screening turns into personalized learning support that keeps adjusting as the
+                                child grows.</p>
+                            <div class="mt-auto pt-4">
+                                <div
+                                    class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-emerald-800">
+                                    <span class="px-2 py-0.5 rounded-full bg-emerald-50"
+                                        data-vi="Sàng lọc">Screen</span>
+                                    <span class="text-slate-300" aria-hidden="true">→</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-emerald-50"
+                                        data-vi="Lập hồ sơ">Profile</span>
+                                    <span class="text-slate-300" aria-hidden="true">→</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-emerald-50"
+                                        data-vi="Cá nhân hóa">Personalize</span>
+                                    <span class="text-slate-300" aria-hidden="true">→</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-emerald-50" data-vi="Theo dõi">Track</span>
+                                    <span class="text-slate-300" aria-hidden="true">→</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-emerald-50" data-vi="Điều chỉnh ↻">Adapt
+                                        ↻</span>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -257,13 +310,18 @@
                 <div data-aos="fade-up"
                     class="max-w-6xl mx-auto rounded-2xl border border-slate-200 bg-slate-50/80 p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-5">
                     <div class="space-y-1 text-center md:text-left">
-                        <span class="text-xs font-bold uppercase tracking-widest text-teal-700">Join &
+                        <span class="text-xs font-bold uppercase tracking-widest text-teal-700"
+                            data-vi="Hợp tác &amp; Tham gia">Join &
                             Collaborate</span>
-                        <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">Hợp tác Nghiên cứu, Thực nghiệm
-                            hoặc Tham gia Nhóm ANIE?</h3>
-                        <p class="text-xs sm:text-sm text-slate-600">
-                            Kết nối với đội ngũ ANIE tại <strong>Phòng thí nghiệm Tương tác Người – Máy (HMI
-                                Lab)</strong>, Khoa Công nghệ Thông tin – Trường Đại học Công nghệ (VNU-UET).
+                        <h3 class="text-lg sm:text-xl font-extrabold text-slate-900"
+                            data-vi="Hợp tác nghiên cứu, triển khai thực nghiệm hay tham gia nhóm ANIE?">Collaborate on
+                            research, run a
+                            study, or join ANIE?</h3>
+                        <p class="text-xs sm:text-sm text-slate-600"
+                            data-vi="Kết nối với nhóm ANIE tại <strong>Phòng thí nghiệm Tương tác Người – Máy (HMI Lab)</strong>, Khoa Công nghệ Thông tin, Trường Đại học Công nghệ – ĐHQGHN (VNU-UET).">
+                            Connect with the ANIE team at the <strong>Human–Machine Interaction Laboratory (HMI
+                                Lab)</strong>, Faculty of Information Technology, VNU University of Engineering and
+                            Technology (VNU-UET).
                         </p>
                         <div
                             class="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-1.5 text-xs font-semibold">
@@ -288,7 +346,7 @@
                     <button onclick="switchSection('contact')"
                         class="px-5 py-2.5 rounded-full bg-[#1e3d54] hover:bg-[#152d40] text-white text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 shadow-sm transition">
                         <i data-lucide="mail" class="w-4 h-4"></i>
-                        <span>Liên hệ & Hợp tác (Contact)</span>
+                        <span data-vi="Liên hệ &amp;amp; Hợp tác">Contact &amp; Collaborate</span>
                     </button>
                 </div>
             </div>
@@ -302,16 +360,19 @@
                 <div data-aos="fade-up"
                     class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-5">
                     <div>
-                        <span class="text-xs font-bold uppercase tracking-widest text-indigo-700">Research
+                        <span class="text-xs font-bold uppercase tracking-widest text-indigo-700"
+                            data-vi="Kết quả nghiên cứu">Research
                             Outputs</span>
-                        <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Publications </h2>
-                        <p class="text-xs sm:text-sm text-slate-600 mt-1">
-                            Các công trình nghiên cứu thực nghiệm đã được thực hiện bởi nhóm nghiên cứu ANIE.
+                        <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1" data-vi="Công bố khoa học">
+                            Publications </h2>
+                        <p class="text-xs sm:text-sm text-slate-600 mt-1"
+                            data-vi="Các công trình khoa học đã công bố của nhóm nghiên cứu ANIE.">
+                            Research published by the ANIE research group.
                         </p>
                     </div>
                     <select id="pubFilter" onchange="renderPublications()"
                         class="text-xs border border-slate-300 rounded-full px-4 py-2 bg-white text-slate-700 font-semibold">
-                        <option value="ALL">Tất cả loại hình</option>
+                        <option value="ALL" data-vi="Tất cả loại hình">All types</option>
                     </select>
                 </div>
 
@@ -325,17 +386,21 @@
         <section id="sec-projects" class="portal-section hidden py-12 sm:py-16 px-4 bg-slate-50/60 min-h-[70vh]">
             <div class="max-w-6xl mx-auto space-y-10">
                 <div data-aos="fade-up" class="max-w-2xl mx-auto text-center space-y-3">
-                    <span class="text-xs font-bold uppercase tracking-widest text-teal-700">Research Projects</span>
-                    <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Các dự án của ANIE</h2>
-                    <p class="text-sm text-slate-600 leading-relaxed">
-                        Các dự án con đang được nhóm triển khai. Nhấn vào một dự án để xem chi tiết.
+                    <span class="text-xs font-bold uppercase tracking-widest text-teal-700"
+                        data-vi="Dự án nghiên cứu">Research Projects</span>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900" data-vi="Các dự án của ANIE">ANIE
+                        Projects</h2>
+                    <p class="text-sm text-slate-600 leading-relaxed"
+                        data-vi="Các dự án thành phần nhóm đang triển khai. Chọn một dự án để xem chi tiết.">
+                        Sub-projects the group is currently running. Click a project to see its details.
                     </p>
                     <label class="relative block max-w-sm mx-auto pt-2">
-                        <span class="sr-only">Tìm dự án</span>
+                        <span class="sr-only" data-vi="Tìm dự án">Search projects</span>
                         <i data-lucide="search"
                             class="w-4 h-4 text-slate-400 absolute left-4 top-1/2 mt-1 -translate-y-1/2 pointer-events-none"></i>
                         <input id="projectSearch" type="search" oninput="renderProjects()"
-                            placeholder="Tìm theo tên, đối tượng hoặc công nghệ…"
+                            placeholder="Search by name, target group or technology…"
+                            data-vi-placeholder="Tìm theo tên, đối tượng hoặc công nghệ…"
                             class="w-full pl-10 pr-4 py-2.5 rounded-full border border-slate-200 bg-white text-sm text-slate-700 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 transition" />
                     </label>
                 </div>
@@ -350,18 +415,22 @@
         <section id="sec-teams" class="portal-section hidden py-12 sm:py-16 px-4 bg-white min-h-[70vh]">
             <div class="max-w-6xl mx-auto space-y-10">
                 <div data-aos="fade-up" class="max-w-2xl mx-auto text-center space-y-3">
-                    <span class="text-xs font-bold uppercase tracking-widest text-indigo-700">Research Team</span>
-                    <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Đội ngũ ANIE</h2>
-                    <p class="text-sm text-slate-600 leading-relaxed">
-                        Đội ngũ nghiên cứu đa ngành kết hợp Trí tuệ nhân tạo, Tương tác người – máy, Giáo dục đặc biệt
-                        và Tâm lý học lâm sàng.
+                    <span class="text-xs font-bold uppercase tracking-widest text-indigo-700"
+                        data-vi="Đội ngũ nghiên cứu">Research Team</span>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900" data-vi="Đội ngũ ANIE">The ANIE Team
+                    </h2>
+                    <p class="text-sm text-slate-600 leading-relaxed"
+                        data-vi="Đội ngũ nghiên cứu liên ngành, kết hợp trí tuệ nhân tạo, tương tác người – máy, giáo dục đặc biệt và tâm lý học lâm sàng.">
+                        A multidisciplinary team bringing together artificial intelligence, human–computer interaction,
+                        special education and clinical psychology.
                     </p>
                     <label class="relative block max-w-sm mx-auto pt-2">
-                        <span class="sr-only">Tìm thành viên</span>
+                        <span class="sr-only" data-vi="Tìm thành viên">Search members</span>
                         <i data-lucide="search"
                             class="w-4 h-4 text-slate-400 absolute left-4 top-1/2 mt-1 -translate-y-1/2 pointer-events-none"></i>
                         <input id="peopleSearch" type="search" oninput="renderPeople()"
-                            placeholder="Tìm theo tên hoặc hướng nghiên cứu…"
+                            placeholder="Search by name or research focus…"
+                            data-vi-placeholder="Tìm theo tên hoặc hướng nghiên cứu…"
                             class="w-full pl-10 pr-4 py-2.5 rounded-full border border-slate-200 bg-slate-50 text-sm text-slate-700 placeholder:text-slate-400 focus:bg-white focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 transition" />
                     </label>
                 </div>
@@ -403,13 +472,14 @@
                             <i data-lucide="mail"
                                 class="w-11 h-11 text-[#1e3d54] stroke-[1.4] mb-4 group-hover:scale-105 transition-transform"></i>
                             <span
-                                class="text-sm sm:text-base text-slate-700 group-hover:text-[#1e3d54] font-normal transition">
+                                class="text-sm sm:text-base text-slate-700 group-hover:text-[#1e3d54] font-normal transition"
+                                data-vi="Gửi email">
                                 Send an email
                             </span>
                         </a>
                         <button type="button" id="btnTogglePartnerDrawer" onclick="toggleContactPartnerDrawer()"
                             class="mt-2 text-xs text-teal-700 hover:underline font-semibold">
-                            Hoặc gửi biểu mẫu đăng ký hợp tác ▾
+                            Or fill in the collaboration form ▾
                         </button>
                     </div>
                 </div>
@@ -428,8 +498,9 @@
                 <div id="contactPartnerDrawer" class="hidden scroll-mt-24 pt-2 border-t border-slate-200 space-y-6">
                     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         <div class="lg:col-span-2 space-y-3">
-                            <h3 class="text-sm font-extrabold text-slate-900 uppercase tracking-wide">Mạng lưới Đơn vị
-                                Phối hợp Thực nghiệm</h3>
+                            <h3 class="text-sm font-extrabold text-slate-900 uppercase tracking-wide"
+                                data-vi="Mạng lưới đơn vị phối hợp thực nghiệm">Partner Network
+                                for Field Studies</h3>
                             <div class="space-y-3" id="networkingPartnersContainer"></div>
                         </div>
 
@@ -437,50 +508,68 @@
                         <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 space-y-4">
                             <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
                                 <i data-lucide="send" class="w-4 h-4 text-teal-600"></i>
-                                <span>Gửi Đăng ký Hợp tác / Liên hệ</span>
+                                <span data-vi="Đăng ký hợp tác / Liên hệ">Collaboration Request / Contact</span>
                             </h3>
                             <form onsubmit="submitQuickPartnerForm(event)" class="space-y-3 text-xs">
                                 <div>
-                                    <label class="font-bold text-slate-700 block mb-1">Tên Đơn vị / Cá nhân *</label>
+                                    <label class="font-bold text-slate-700 block mb-1"
+                                        data-vi="Tên đơn vị / cá nhân *">Organization / Name *</label>
                                     <input id="quickPartnerName" required type="text"
-                                        placeholder="VD: Trường Tiểu học / Chuyên gia / Sinh viên"
+                                        placeholder="e.g. Primary school / Expert / Student"
+                                        data-vi-placeholder="VD: Trường tiểu học / Chuyên gia / Sinh viên"
                                         class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
                                 </div>
                                 <div>
-                                    <label class="font-bold text-slate-700 block mb-1">Nhóm đối tác *</label>
+                                    <label class="font-bold text-slate-700 block mb-1" data-vi="Nhóm đối tác *">Partner
+                                        type *</label>
                                     <select id="quickPartnerSpec"
                                         class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
-                                        <option value="Trường tiểu học phối hợp thực nghiệm">Trường tiểu học phối hợp
-                                            thực nghiệm</option>
-                                        <option value="Trung tâm GD hòa nhập / GD đặc biệt">Trung tâm GD hòa nhập / GD
-                                            đặc biệt</option>
-                                        <option value="Chuyên gia Lâm sàng / Giáo dục đặc biệt">Chuyên gia Lâm sàng /
-                                            Giáo dục đặc biệt</option>
-                                        <option value="Phụ huynh / Gia đình tham gia thử nghiệm">Phụ huynh / Gia đình
-                                            tham gia thử nghiệm</option>
-                                        <option value="Ứng viên Sinh viên / Học viên nghiên cứu">Ứng viên Sinh viên /
-                                            Học viên nghiên cứu</option>
+                                        <option value="Primary school (study partner)"
+                                            data-vi="Trường tiểu học phối hợp thực nghiệm">Primary school (study
+                                            partner)
+                                        </option>
+                                        <option value="Inclusive / special education center"
+                                            data-vi="Trung tâm giáo dục hòa nhập / giáo dục đặc biệt">Inclusive /
+                                            special
+                                            education center</option>
+                                        <option value="Clinical / special education expert"
+                                            data-vi="Chuyên gia lâm sàng / giáo dục đặc biệt">Clinical / special
+                                            education
+                                            expert</option>
+                                        <option value="Parent / family joining a study"
+                                            data-vi="Phụ huynh / gia đình tham gia thử nghiệm">Parent / family joining a
+                                            study
+                                        </option>
+                                        <option value="Student / research applicant"
+                                            data-vi="Sinh viên / học viên ứng tuyển nghiên cứu">Student / research
+                                            applicant
+                                        </option>
                                     </select>
                                 </div>
                                 <div>
-                                    <label class="font-bold text-slate-700 block mb-1">Thông tin liên hệ *</label>
+                                    <label class="font-bold text-slate-700 block mb-1"
+                                        data-vi="Thông tin liên hệ *">Contact details *</label>
                                     <input id="quickPartnerScale" required type="text"
-                                        placeholder="Email hoặc Số điện thoại"
+                                        placeholder="Email or phone number"
+                                        data-vi-placeholder="Email hoặc số điện thoại"
                                         class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
                                 </div>
                                 <div>
-                                    <label class="font-bold text-slate-700 block mb-1">Nội dung đề xuất</label>
+                                    <label class="font-bold text-slate-700 block mb-1"
+                                        data-vi="Nội dung đề xuất">Message</label>
                                     <textarea id="quickPartnerNotes" rows="3"
-                                        placeholder="Hợp tác thu thập dữ liệu, thử nghiệm ReadMe/VR hoặc tham gia nghiên cứu..."
+                                        placeholder="Data collection partnership, trying ReadMe/VR, or joining a study..."
+                                        data-vi-placeholder="Hợp tác thu thập dữ liệu, thử nghiệm ReadMe/VR hoặc tham gia nghiên cứu..."
                                         class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"></textarea>
                                 </div>
                                 <button type="submit"
                                     class="w-full py-2.5 rounded-xl bg-[#1e3d54] hover:bg-[#152d40] text-white font-bold transition">
-                                    Gửi Thông tin Liên hệ
+                                    <span data-vi="Gửi thông tin">Send</span>
                                 </button>
                                 <div id="partnerSubmitFeedback"
-                                    class="hidden text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 text-center">
-                                    Đã ghi nhận thông tin liên hệ & đăng ký hợp tác thành công!
+                                    class="hidden text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 text-center"
+                                    data-vi="Đã ghi nhận thông tin đăng ký hợp tác. Xin cảm ơn!">
+                                    Thank you! Your collaboration request has been received.
                                 </div>
                             </form>
                         </div>
@@ -504,12 +593,12 @@
                             class="px-2.5 py-0.5 rounded-full bg-teal-500/20 border border-teal-400/40 text-teal-200 text-[11px] font-bold uppercase tracking-wider">Dataset</span>
                         <span id="detailModalTableRef" class="hidden font-mono text-[11px] text-slate-300"></span>
                     </div>
-                    <h3 id="detailModalTitle" class="text-base sm:text-lg font-extrabold mt-1 truncate">Chi tiết hạng
-                        mục</h3>
+                    <h3 id="detailModalTitle" class="text-base sm:text-lg font-extrabold mt-1 truncate"
+                        data-vi="Thông tin chi tiết">Details</h3>
                 </div>
                 <button onclick="closeItemDetailModal()"
-                    class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition shrink-0"
-                    title="Đóng cửa sổ">
+                    class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition shrink-0" title="Close"
+                    data-vi-title="Đóng">
                     <i data-lucide="x" class="w-4 h-4"></i>
                 </button>
             </div>
@@ -521,7 +610,7 @@
                     <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
                         <h4 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
                             <i data-lucide="info" class="w-4 h-4 text-[#26547c]"></i>
-                            <span>Thông tin chi tiết</span>
+                            <span data-vi="Thông tin chi tiết">Details</span>
                         </h4>
                         <button id="btnEditCoreFieldsInModal" onclick="openCoreRecordEditorFromDetail()"
                             class="hidden px-2.5 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-[11px] flex items-center gap-1">
@@ -535,7 +624,7 @@
                 <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-2">
                     <h4 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
                         <i data-lucide="file-text" class="w-4 h-4 text-teal-700"></i>
-                        <span>Tóm tắt (Abstract)</span>
+                        <span data-vi="Tóm tắt">Abstract</span>
                     </h4>
                     <div id="detailModalRichNotes"
                         class="text-slate-700 leading-relaxed whitespace-pre-line text-xs bg-slate-50 p-3.5 rounded-lg border border-slate-200/80">
@@ -548,7 +637,7 @@
                     <div class="flex items-center justify-between">
                         <h4 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
                             <i data-lucide="images" class="w-4 h-4 text-indigo-700"></i>
-                            <span>Hình ảnh minh họa & Kết quả thực nghiệm</span>
+                            <span data-vi="Hình ảnh &amp;amp; Kết quả">Images &amp; Results</span>
                         </h4>
                         <span id="detailGalleryCount" class="text-[11px] font-semibold text-slate-500"></span>
                     </div>
@@ -561,7 +650,8 @@
                     <div class="flex items-center justify-between">
                         <h4 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
                             <i data-lucide="video" class="w-4 h-4 text-rose-600"></i>
-                            <span>Video Demo & Tư liệu Thực nghiệm</span>
+                            <span data-vi="Video demo &amp;amp; Tư liệu thực nghiệm">Demo Videos &amp; Study
+                                Materials</span>
                         </h4>
                         <span id="detailVideosCount" class="text-[11px] font-semibold text-slate-500"></span>
                     </div>
@@ -574,7 +664,7 @@
                     <div class="flex items-center justify-between">
                         <h4 class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
                             <i data-lucide="link" class="w-4 h-4 text-amber-600"></i>
-                            <span>Các đường dẫn liên quan</span>
+                            <span data-vi="Các đường dẫn liên quan">Related Links</span>
                         </h4>
                         <span id="detailLinksCount" class="text-[11px] font-semibold text-slate-500"></span>
                     </div>
@@ -716,8 +806,8 @@
                 class="bg-white px-6 py-3 border-t border-slate-200 flex items-center justify-between text-xs shrink-0">
                 <span class="text-slate-500">ANIE Research Group – AI for Neurodiversity and Inclusive Education</span>
                 <button onclick="closeItemDetailModal()"
-                    class="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">Đóng cửa
-                    sổ</button>
+                    class="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold"
+                    data-vi="Đóng">Close</button>
             </div>
         </div>
     </div>
@@ -730,7 +820,8 @@
                 <div class="flex flex-col md:flex-row items-center justify-between gap-8 text-center">
                     <!-- Let's get in touch -->
                     <div class="flex flex-col items-center shrink-0">
-                        <div class="text-sm font-extrabold text-slate-900 mb-3">Let's get in touch</div>
+                        <div class="text-sm font-extrabold text-slate-900 mb-3" data-vi="Kết nối với chúng tôi">Let's
+                            get in touch</div>
                         <div class="flex items-center justify-center gap-2.5">
                             <a data-c-href="website_url" data-c-optional href="https://hmiuet.wordpress.com/"
                                 target="_blank" rel="noopener noreferrer" title="HMI Lab Website (hmiuet.wordpress.com)"
@@ -764,7 +855,7 @@
 
                     <!-- Contact us -->
                     <div class="flex flex-col items-center space-y-1 shrink-0">
-                        <div class="text-sm font-extrabold text-slate-900 mb-1">Contact us</div>
+                        <div class="text-sm font-extrabold text-slate-900 mb-1" data-vi="Liên hệ">Contact us</div>
                         <div class="text-xs sm:text-sm text-slate-700">
                             <span class="font-bold text-slate-900">Email:</span>
                             <a data-c-compose="email"
@@ -809,8 +900,9 @@
                                 <img id="headerRightLogo1" src="" alt="FIT - VNU UET Logo"
                                     onerror="this.classList.add('hidden');document.getElementById('headerRightSvg1').classList.remove('hidden')"
                                     class="hidden w-full h-full object-contain object-center block" />
-                                <svg id="headerRightSvg1" viewBox="-6 -6 252 252" preserveAspectRatio="xMidYMid meet"
-                                    class="w-full h-full object-contain block overflow-visible">
+                                <svg id="headerRightSvg1" translate="no" viewBox="-6 -6 252 252"
+                                    preserveAspectRatio="xMidYMid meet"
+                                    class="notranslate w-full h-full object-contain block overflow-visible">
                                     <defs>
                                         <path id="fitTopArc" d="M 35,120 A 85,85 0 1,1 205,120" fill="none" />
                                         <path id="fitBottomArc" d="M 28,120 A 92,92 0 1,0 212,120" fill="none" />
@@ -845,12 +937,14 @@
 
                             <!-- Logo 2: UET -->
                             <div class="w-12 h-12 sm:w-14 sm:h-14 p-0.5 flex items-center justify-center shrink-0"
-                                title="Trường Đại học Công nghệ - ĐHQGHN (VNU-UET)">
+                                title="VNU University of Engineering and Technology (VNU-UET)"
+                                data-vi-title="Trường Đại học Công nghệ – ĐHQGHN (VNU-UET)">
                                 <img id="headerRightLogo2" src="" alt="UET Logo"
                                     onerror="this.classList.add('hidden');document.getElementById('headerRightSvg2').classList.remove('hidden')"
                                     class="hidden w-full h-full object-contain object-center block" />
-                                <svg id="headerRightSvg2" viewBox="-6 -6 252 252" preserveAspectRatio="xMidYMid meet"
-                                    class="w-full h-full object-contain block overflow-visible">
+                                <svg id="headerRightSvg2" translate="no" viewBox="-6 -6 252 252"
+                                    preserveAspectRatio="xMidYMid meet"
+                                    class="notranslate w-full h-full object-contain block overflow-visible">
                                     <defs>
                                         <clipPath id="uetInnerClip">
                                             <circle cx="128" cy="126" r="88" />
@@ -891,7 +985,9 @@
             <div
                 class="max-w-6xl mx-auto px-4 py-4 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-500">
                 <div class="text-center md:text-left">
-                    <span class="font-semibold text-slate-700">ANIE – AI for Neurodiversity and Inclusive
+                    <span class="font-semibold text-slate-700"
+                        data-vi="ANIE – Trí tuệ nhân tạo cho Đa dạng thần kinh và Giáo dục hòa nhập">ANIE – AI for
+                        Neurodiversity and Inclusive
                         Education</span>
                     <span class="mx-1.5">•</span><a data-c-href="website_url" href="https://hmiuet.wordpress.com/"
                         target="_blank" rel="noopener noreferrer"
@@ -902,28 +998,72 @@
                 </div>
                 <div class="flex flex-wrap items-center justify-center gap-1.5">
                     <button onclick="switchSection('home');"
-                        class="px-3 py-1 rounded-full hover:bg-slate-200 transition">Home</button>
+                        class="px-3 py-1 rounded-full hover:bg-slate-200 transition" data-vi="Trang chủ">Home</button>
                     <button onclick="switchSection('publications');"
-                        class="px-3 py-1 rounded-full hover:bg-slate-200 transition">Publications</button>
+                        class="px-3 py-1 rounded-full hover:bg-slate-200 transition"
+                        data-vi="Công bố khoa học">Publications</button>
                     <button onclick="switchSection('projects');"
-                        class="px-3 py-1 rounded-full hover:bg-slate-200 transition">Projects</button>
+                        class="px-3 py-1 rounded-full hover:bg-slate-200 transition" data-vi="Dự án">Projects</button>
                     <button onclick="switchSection('teams');"
-                        class="px-3 py-1 rounded-full hover:bg-slate-200 transition">Team</button>
+                        class="px-3 py-1 rounded-full hover:bg-slate-200 transition" data-vi="Đội ngũ">Team</button>
                     <button onclick="switchSection('contact');"
-                        class="px-3 py-1 rounded-full hover:bg-slate-200 transition">Contact</button>
+                        class="px-3 py-1 rounded-full hover:bg-slate-200 transition" data-vi="Liên hệ">Contact</button>
                 </div>
             </div>
         </div>
     </footer>
 
     <!-- Scroll-to-top (Emognition style) -->
-    <button id="scrollTopBtn" type="button" aria-label="Lên đầu trang" class="scroll-top"><i data-lucide="arrow-up"
-            class="w-5 h-5"></i></button>
+    <button id="scrollTopBtn" type="button" aria-label="Back to top" data-vi-aria-label="Lên đầu trang"
+        class="scroll-top"><i data-lucide="arrow-up" class="w-5 h-5"></i></button>
 
     <!-- =========================================================================
      APPLICATION LOGIC, INDEXEDDB ENGINE, SERVER API SYNC & ANIE CMS (NO ID)
      ========================================================================= -->
     <script>window.ANIE_PAGE = 'public';</script>
+
+    <!-- Machine translation (Google Translate Website Translator): English source → the language picked in #langSelect.
+         The choice is kept in the "googtrans" cookie, which Google's script reads on every page load. -->
+    <script>
+        (function () {
+            const COOKIE = 'googtrans';
+            const host = location.hostname;
+            function readLang() {
+                const m = document.cookie.match(/(?:^|;\s*)googtrans=\/[^/]*\/([^;]+)/);
+                return m ? decodeURIComponent(m[1]) : 'en';
+            }
+            const SITE_LANG = readLang();
+            window.ANIE_SITE_LANG = SITE_LANG;
+            // Vietnamese: the fixed interface text uses hand-written, scientific-register translations (data-vi*),
+            // marked notranslate so Google keeps them; Google only translates CMS content. Other languages: Google.
+            if (SITE_LANG === 'vi') {
+                document.querySelectorAll('[data-vi]').forEach(el => { el.innerHTML = el.dataset.vi; el.classList.add('notranslate'); });
+                [['viPlaceholder', 'placeholder'], ['viTitle', 'title'], ['viAriaLabel', 'aria-label']].forEach(([key, attr]) =>
+                    document.querySelectorAll('[data-' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()) + ']')
+                        .forEach(el => el.setAttribute(attr, el.dataset[key])));
+            }
+            function writeCookie(value) {
+                const expires = value ? '' : '; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+                const v = value || '';
+                document.cookie = COOKIE + '=' + v + '; path=/' + expires;
+                if (host.includes('.')) document.cookie = COOKIE + '=' + v + '; path=/; domain=.' + host.replace(/^www\./, '') + expires;
+            }
+            // Switching via Google's hidden combo is unreliable on the first change, so set the cookie and reload.
+            window.setSiteLanguage = function (lang) {
+                writeCookie(lang === 'en' ? '' : '/en/' + lang);
+                location.reload();
+            };
+            window.googleTranslateElementInit = function () {
+                new google.translate.TranslateElement({ pageLanguage: 'en', autoDisplay: false }, 'google_translate_element');
+            };
+            document.addEventListener('DOMContentLoaded', () => {
+                const sel = document.getElementById('langSelect');
+                if (sel) sel.value = readLang();
+                if (readLang() !== 'en') document.documentElement.lang = readLang();
+            });
+        })();
+    </script>
+    <script src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" async></script>
     <script src="/app.js"></script>
 
     <!-- Emognition-style motion: AOS scroll reveal, mobile offcanvas nav, scroll-to-top, sticky-nav shadow -->
