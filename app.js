@@ -1714,13 +1714,13 @@ function openItemDetailModal(tableName, rowIndex) {
     gallerySection.classList.add('hidden');
   } else {
     gallerySection.classList.remove('hidden');
-    // Uniform 4:3 thumbnails (cropped to fill); click opens the full image. Long captions are clamped to 3 lines.
+    // Uniform 4:3 frames; the whole image is scaled to fit (no cropping) with rounded corners; click opens the full image. Long captions are clamped to 3 lines.
     galleryContainer.innerHTML = extraImages.length > 0 ? extraImages.map((img, idx) => `
       <div class="rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col">
         <button type="button" onclick="openImageLightbox(${idx})" title="${tr('View full image', 'Xem ảnh đầy đủ')}"
-          class="group relative block w-full aspect-[4/3] bg-slate-100 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
+          class="group relative flex items-center justify-center w-full aspect-[4/3] p-2.5 bg-slate-50 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
           <img src="${img.url}" alt="${String(img.caption || '').replace(/"/g, '&quot;')}" loading="lazy"
-            class="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300"
+            class="block max-w-full max-h-full w-auto h-auto rounded-lg shadow-sm group-hover:scale-[1.03] transition duration-300"
             onerror="this.src='https://placehold.co/400x300/e2e8f0/475569?text=Image'" />
           <span class="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/60 text-white opacity-0 group-hover:opacity-100 transition" aria-hidden="true">
             <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
