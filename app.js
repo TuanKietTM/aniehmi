@@ -97,7 +97,7 @@ const DEFAULT_TABLE_SCHEMAS = {
     { name: 'title', label: 'Tên Công bố / Nghiên cứu Tổng quan', type: 'text', required: true },
     { name: 'pub_type', label: 'Loại công bố', type: 'multiselect', required: true, options: PUB_TYPE_OPTIONS.slice() },
     { ...PUB_VENUE_COLUMN },
-    { name: 'domain', label: 'Lĩnh vực', type: 'text', required: true },
+    { name: 'domain', label: 'Lĩnh vực', type: 'tags', required: true },
     { name: 'year', label: 'Năm công bố', type: 'text', required: true },
     { name: 'authors', label: 'Nhóm tác giả thực hiện', type: 'text' }
   ],
@@ -590,6 +590,15 @@ function ensureRequiredTablesExist() {
     }
   }
 
+  // Publications: "Lĩnh vực" becomes keyword tags (values stay "A, B" strings). Marked so a later manual
+  // change back to TEXT in the schema editor is respected.
+  const domainCol = (TABLE_SCHEMAS.publications || []).find(c => c.name === 'domain');
+  if (domainCol && domainCol.type === 'text' && !domainCol.tagsMigrated) {
+    domainCol.type = 'tags';
+    domainCol.tagsMigrated = true;
+    migrated = true;
+  }
+
   // Team: "Phân loại vai trò" → "Vai trò" (the job title is shown merged into it)
   const peopleSchema = TABLE_SCHEMAS.people;
   if (Array.isArray(peopleSchema)) {
@@ -926,6 +935,11 @@ function splitMultiValue(val) {
   return String(val).split(',').map(v => v.trim()).filter(Boolean);
 }
 
+const TAG_CHIP_CLASS = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-800 border border-teal-200';
+function renderTagChips(val, cls = TAG_CHIP_CLASS) {
+  return splitMultiValue(val).map(t => `<span class="${cls}">${t}</span>`).join('');
+}
+
 function hasOptionList(type) {
   return type === 'select' || type === 'multiselect';
 }
@@ -1145,7 +1159,7 @@ function renderPublications() {
       <div class="space-y-1.5 flex-1">
         <div class="flex flex-wrap items-center gap-2">
           ${splitMultiValue(pub[typeKey]).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${t}</span>`).join('')}
-          <span class="text-xs font-bold text-teal-700">${pub.domain || ''}</span>
+          ${renderTagChips(pub.domain)}
           <span class="text-xs text-slate-400">• ${pub.year || ''}</span>
         </div>
         <h4 class="font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm sm:text-base transition">${pub.title || ''}</h4>
@@ -1728,6 +1742,14 @@ function openItemDetailModal(tableName, rowIndex) {
         </div>
       `;
     }
+    if (col.type === 'tags') {
+      return `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div class="text-[11px] font-bold uppercase text-slate-500">${fieldLabel(tableName, col)}</div>
+          <div class="flex flex-wrap gap-1.5 mt-1">${renderTagChips(val)}</div>
+        </div>
+      `;
+    }
     if (col.type === 'multiselect') {
       return `
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
@@ -2220,6 +2242,24 @@ function openRecordModal(tableName, rowIndex = null) {
         </div>
       `;
     }
+    if (field.type === 'tags') {
+      const suggestions = [...new Set((db[tableName] || []).flatMap(r => splitMultiValue(r && r[field.name])))].sort();
+      return `
+        <div data-tags-field="${field.name}" data-required="${field.required ? '1' : ''}" data-label="${escapeAttr(field.label)}">
+          <label class="font-bold text-slate-700 block mb-1">${field.label}
+            <span class="font-normal text-slate-400">(gõ từ khóa rồi nhấn Enter hoặc dấu phẩy)</span></label>
+          <div class="tag-input flex flex-wrap items-center gap-1.5 p-2 rounded-lg border border-slate-300 bg-white cursor-text focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-600/20"
+            onclick="this.querySelector('input[type=text]').focus()">
+            <span class="tag-chips contents">${splitMultiValue(val).map(tagChipEditHTML).join('')}</span>
+            <input type="text" list="tagsuggest_${field.name}" placeholder="VD: Dyslexia, Eye-tracking…"
+              onkeydown="handleTagKey(event)" onblur="commitTagInput(this)"
+              class="flex-1 min-w-[10rem] px-1 py-1 text-xs outline-none bg-transparent" />
+            <input type="hidden" name="${field.name}" value="${escapeAttr(splitMultiValue(val).join(', '))}" />
+          </div>
+          <datalist id="tagsuggest_${field.name}">${suggestions.map(t => `<option value="${escapeAttr(t)}"></option>`).join('')}</datalist>
+        </div>
+      `;
+    }
     if (field.type === 'multiselect') {
       const chosen = splitMultiValue(val);
       const opts = [...new Set([...(field.options || []), ...chosen])];
@@ -2301,6 +2341,47 @@ function escapeAttr(v) {
   return String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
+// Keyword tag input (field type "tags"): Enter / comma adds a tag, Backspace on an empty box removes the last one.
+function tagChipEditHTML(tag) {
+  return `<span class="tag-chip inline-flex items-center gap-1 ${TAG_CHIP_CLASS}" data-tag="${escapeAttr(tag)}">${tag}<button type="button"
+    onclick="event.stopPropagation(); removeTagChip(this)" class="text-teal-600 hover:text-rose-600 leading-none" title="Xóa">×</button></span>`;
+}
+
+function syncTagHidden(box) {
+  const tags = [...box.querySelectorAll('.tag-chip')].map(c => c.dataset.tag);
+  box.querySelector('input[type=hidden]').value = tags.join(', ');
+}
+
+function commitTagInput(input) {
+  if (!input) return;
+  const box = input.closest('.tag-input');
+  const existing = [...box.querySelectorAll('.tag-chip')].map(c => c.dataset.tag.toLowerCase());
+  input.value.split(',').map(t => t.trim()).filter(Boolean).forEach(tag => {
+    if (existing.includes(tag.toLowerCase())) return;
+    existing.push(tag.toLowerCase());
+    box.querySelector('.tag-chips').insertAdjacentHTML('beforeend', tagChipEditHTML(tag));
+  });
+  input.value = '';
+  syncTagHidden(box);
+}
+
+function handleTagKey(e) {
+  const input = e.target;
+  if (e.key === 'Enter' || e.key === ',') {
+    e.preventDefault();
+    commitTagInput(input);
+  } else if (e.key === 'Backspace' && input.value === '') {
+    const chips = input.closest('.tag-input').querySelectorAll('.tag-chip');
+    if (chips.length) { chips[chips.length - 1].remove(); syncTagHidden(input.closest('.tag-input')); }
+  }
+}
+
+function removeTagChip(btn) {
+  const box = btn.closest('.tag-input');
+  btn.closest('.tag-chip').remove();
+  syncTagHidden(box);
+}
+
 function recordLinkRowHTML(label = '', url = '') {
   return `
     <div class="record-link-row grid grid-cols-1 sm:grid-cols-[1fr_1.4fr_auto] gap-2 items-center">
@@ -2367,6 +2448,17 @@ function saveRecordForm(e) {
   const payload = {};
 
   for (const field of schema) {
+    if (field.type === 'tags') {
+      const box = e.target.querySelector(`[data-tags-field="${field.name}"]`);
+      if (box) commitTagInput(box.querySelector('input[type=text]'));
+      const tags = splitMultiValue(box ? box.querySelector('input[type=hidden]').value : formData.get(field.name)); // read after committing typed text
+      if (field.required && tags.length === 0) {
+        alert(`Vui lòng nhập ít nhất một từ khóa cho "${field.label}".`);
+        return;
+      }
+      payload[field.name] = tags.join(', ');
+      continue;
+    }
     if (field.type === 'multiselect') {
       const picked = formData.getAll(field.name);
       if (field.required && picked.length === 0) {
