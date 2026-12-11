@@ -2289,9 +2289,66 @@ function openRecordModal(tableName, rowIndex = null) {
         <input name="${field.name}" type="${field.type === 'number' ? 'number' : (field.type === 'date' ? 'date' : 'text')}" value="${String(val).replace(/"/g, '&quot;')}" ${field.required ? 'required' : ''} class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
       </div>
     `;
-  }).join('');
+  }).join('') + (tableName === 'publications' ? renderPublicationExtrasForm(record || {}) : '');
 
   document.getElementById('recordModal').classList.remove('hidden');
+  lucide.createIcons();
+}
+
+// Publications: abstract (saved as extended_notes) and related links (saved as extra_links) in the add/edit form,
+// the same data the detail window shows under "Tóm tắt" and "Các đường dẫn liên quan".
+function escapeAttr(v) {
+  return String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+function recordLinkRowHTML(label = '', url = '') {
+  return `
+    <div class="record-link-row grid grid-cols-1 sm:grid-cols-[1fr_1.4fr_auto] gap-2 items-center">
+      <input type="text" data-link="label" value="${escapeAttr(label)}" placeholder="Tên hiển thị, VD: Paper DOI / Dataset / GitHub"
+        class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
+      <input type="url" data-link="url" value="${escapeAttr(url)}" placeholder="https://..."
+        class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-[11px]" />
+      <button type="button" onclick="this.closest('.record-link-row').remove()" title="Xóa đường dẫn"
+        class="px-2.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold">✕</button>
+    </div>`;
+}
+
+function addRecordLinkRow() {
+  const list = document.getElementById('recordLinksList');
+  if (list) list.insertAdjacentHTML('beforeend', recordLinkRowHTML());
+}
+
+function renderPublicationExtrasForm(record) {
+  const links = Array.isArray(record.extra_links) ? record.extra_links : [];
+  const abstract = record.extended_notes || '';
+  return `
+    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+      <label class="font-bold text-slate-700 block">Tóm tắt (Abstract)</label>
+      <textarea name="__abstract" rows="5" placeholder="Tóm tắt nội dung công bố: mục tiêu, phương pháp, kết quả chính..."
+        class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white leading-relaxed">${escapeAttr(abstract)}</textarea>
+    </div>
+    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+      <label class="font-bold text-slate-700 block">Các đường dẫn liên quan
+        <span class="font-normal text-slate-500">(bài báo/DOI, dataset, mã nguồn GitHub, demo, tài liệu, Google Drive…)</span></label>
+      <div id="recordLinksList" class="space-y-2">${links.map(l => recordLinkRowHTML(l.label, l.url)).join('')}</div>
+      <button type="button" onclick="addRecordLinkRow()"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 font-semibold">
+        <i data-lucide="link-2" class="w-3.5 h-3.5"></i> Thêm đường dẫn
+      </button>
+    </div>`;
+}
+
+// Returns { links } or { error } – rows with neither field filled are ignored.
+function readRecordLinkRows() {
+  const links = [];
+  for (const row of document.querySelectorAll('#recordLinksList .record-link-row')) {
+    const label = row.querySelector('[data-link="label"]').value.trim();
+    const url = row.querySelector('[data-link="url"]').value.trim();
+    if (!label && !url) continue;
+    if (!/^https?:\/\/\S+$/i.test(url)) return { error: `Đường dẫn "${label || url}" phải bắt đầu bằng http:// hoặc https://` };
+    links.push({ label: label || url, url });
+  }
+  return { links };
 }
 
 function closeRecordModal() {
@@ -2322,6 +2379,13 @@ function saveRecordForm(e) {
     payload[field.name] = field.type === 'number'
       ? Number(formData.get(field.name) || 0)
       : formData.get(field.name);
+  }
+
+  if (editingTable === 'publications' && document.getElementById('recordLinksList')) {
+    const { links, error } = readRecordLinkRows();
+    if (error) { alert(error); return; }
+    payload.extended_notes = String(formData.get('__abstract') || '').trim();
+    payload.extra_links = links;
   }
 
   if (editingRecordIndex !== null && editingRecordIndex !== undefined && db[editingTable][editingRecordIndex]) {
