@@ -1099,6 +1099,12 @@ function renderAllSections() {
   lucide.createIcons();
 }
 
+// Year used for sorting: the latest 4-digit year in the field ("2024-2025" → 2025); null if there is none.
+function publicationYear(pub) {
+  const years = String(pub.year ?? '').match(/\b(19|20)\d{2}\b/g);
+  return years ? Math.max(...years.map(Number)) : null;
+}
+
 // 1. PUBLICATIONS -> Completed Reviews & Studies
 function renderPublications() {
   const container = document.getElementById('publicationsContainer');
@@ -1115,7 +1121,17 @@ function renderPublications() {
   }
 
   const indexed = (db.publications || []).map((pub, rowIndex) => ({ pub, rowIndex }));
-  const list = indexed.filter(({ pub }) => currentVal === 'ALL' || splitMultiValue(pub[typeKey]).includes(currentVal));
+  const sortEl = document.getElementById('pubSort');
+  const sortDir = sortEl && sortEl.value === 'oldest' ? 1 : -1;
+  const list = indexed
+    .filter(({ pub }) => currentVal === 'ALL' || splitMultiValue(pub[typeKey]).includes(currentVal))
+    .sort((a, b) => {
+      const ya = publicationYear(a.pub), yb = publicationYear(b.pub);
+      if (ya === null && yb === null) return a.rowIndex - b.rowIndex;
+      if (ya === null) return 1;           // no year → always at the end
+      if (yb === null) return -1;
+      return (ya - yb) * sortDir || a.rowIndex - b.rowIndex;
+    });
   const coreFields = ['title', typeKey, 'venue', 'domain', 'year', 'authors', 'status'];
 
   container.innerHTML = list.map(({ pub, rowIndex }) => {
