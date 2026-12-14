@@ -1159,7 +1159,8 @@ function renderPublications() {
       return `<button type="button" data-domain="${escapeAttr(key)}" onclick="setPubDomainFilter(this.dataset.domain)" aria-pressed="${active}"
         class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${cls}">${escapeAttr(label)}<span class="ml-1.5 ${active ? 'text-teal-100' : 'text-teal-600/70'} font-semibold">${count}</span></button>`;
     };
-    const sorted = [...domainCounts.entries()].sort((a, b) => a[1].label.localeCompare(b[1].label));
+    // Most publications first; ties alphabetically.
+    const sorted = [...domainCounts.entries()].sort((a, b) => b[1].count - a[1].count || a[1].label.localeCompare(b[1].label));
     chipBox.innerHTML = chip('ALL', tr('All', 'Tất cả'), (db.publications || []).length) +
       sorted.map(([key, e]) => chip(key, e.label, e.count)).join('');
     chipBox.classList.toggle('hidden', sorted.length === 0);
