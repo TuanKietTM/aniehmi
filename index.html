@@ -438,8 +438,22 @@
                     </label>
                 </div>
 
-                <div id="peopleContainer"
-                    class="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6"></div>
+                <!-- Members grouped by role; each card opens the member's own page -->
+                <div id="peopleContainer" class="space-y-12"></div>
+            </div>
+        </section>
+
+        <!-- ==========================================
+         DETAIL PAGE (/team/<name>, /publications/<title>, /projects/<name>) — a plain full page, no modal
+         ========================================== -->
+        <section id="sec-detail" class="portal-section hidden py-10 sm:py-14 px-4 bg-white min-h-[70vh]">
+            <div class="max-w-5xl mx-auto">
+                <!-- Target and label are set by openRecordPage() -->
+                <a id="detailBackLink" href="/"
+                    class="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-[#1e3d54] transition">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i><span>Back</span>
+                </a>
+                <div id="detailPageContainer" class="mt-8"></div>
             </div>
         </section>
 

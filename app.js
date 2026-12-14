@@ -1187,7 +1187,7 @@ function renderPublications() {
     const extraLinkCount = Array.isArray(pub.extra_links) ? pub.extra_links.length : 0;
     const mediaCount = extraImgCount + extraVidCount + extraLinkCount;
     return `
-    <div onclick="openItemDetailModal('publications', ${rowIndex})"
+    <div onclick="openRecordPage('publications', ${rowIndex})"
       class="emog-card cursor-pointer group rounded-2xl border border-slate-200/90 bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-indigo-500">
       <div class="space-y-1.5 flex-1">
         <div class="flex flex-wrap items-center gap-2">
@@ -1243,7 +1243,7 @@ function renderProjects() {
     const pct = getProjectProgress(prod);
     const statusStyle = PROJECT_STATUS_STYLES[prod.project_status] || 'bg-slate-100 text-slate-700';
     return `
-    <button type="button" onclick="openItemDetailModal('demos_products', ${rowIndex})"
+    <button type="button" onclick="openRecordPage('demos_products', ${rowIndex})"
       class="group text-left rounded-2xl bg-white border border-slate-200/80 overflow-hidden flex flex-col hover:border-[#1e3d54]/40 hover:shadow-lg hover:-translate-y-1 transition duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
       <div class="relative w-full aspect-video bg-slate-100 overflow-hidden">
         <img src="${thumb}" alt="${name}" loading="lazy"
@@ -1290,25 +1290,233 @@ function renderPeople() {
       .some(v => v && String(v).toLowerCase().includes(query)))
     .sort((a, b) => rank(a.person) - rank(b.person) || a.rowIndex - b.rowIndex);
 
-  container.innerHTML = list.map(({ person, rowIndex }) => {
-    const displayName = person.name || tr('ANIE member', 'Thành viên ANIE');
-    const initials = displayName.split(' ').filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase();
-    const fallback = `https://placehold.co/240x240/1e3d54/ffffff?text=${encodeURIComponent(initials || 'ANIE')}`;
-    const imgSrc = person.avatar_url && person.avatar_url.trim() !== '' ? person.avatar_url : fallback;
-    return `
-    <button type="button" onclick="openItemDetailModal('people', ${rowIndex})"
-      class="group text-center rounded-2xl bg-white border border-slate-200/80 p-5 sm:p-6 flex flex-col items-center hover:border-[#1e3d54]/40 hover:shadow-lg hover:-translate-y-1 transition duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
-      <img src="${imgSrc}" alt="${displayName}" loading="lazy"
-           class="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover ring-4 ring-slate-100 group-hover:ring-teal-100 transition"
-           onerror="this.src='${fallback}'" />
-      <h3 class="mt-4 font-extrabold text-slate-900 text-sm sm:text-[15px] leading-snug group-hover:text-[#1e3d54] transition">${displayName}</h3>
-      ${person.title ? `<p class="mt-1 text-xs font-semibold text-teal-700">${person.title}</p>` : ''}
-      ${person.academic_rank ? `<p class="mt-0.5 text-[11px] text-slate-500">${person.academic_rank}</p>` : ''}
-      ${person.research_focus ? `<p class="mt-3 text-xs text-slate-600 leading-relaxed line-clamp-2">${person.research_focus}</p>` : ''}
-      <span class="mt-4 text-[11px] font-bold text-slate-400 group-hover:text-[#1e3d54] transition">${tr('View profile →', 'Xem hồ sơ →')}</span>
-    </button>
-  `}).join('') || `<div class="col-span-full text-center py-12 text-sm text-slate-500">${tr('No matching members found.', 'Không tìm thấy thành viên phù hợp.')}</div>`;
+  // One continuous grid (still ordered by role): photo on the left, name + research focus on the right.
+  container.innerHTML = list.length ? `
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-8">
+        ${list.map(({ person, rowIndex }) => {
+          const displayName = person.name || tr('ANIE member', 'Thành viên ANIE');
+          const { src, fallback } = personPhoto(person);
+          const focus = splitMultiValue(person.research_focus).slice(0, 3);
+          return `
+          <a href="${personPath(rowIndex)}" onclick="openRecordPage('people', ${rowIndex}); return false;"
+            class="group flex items-center gap-4 rounded-xl p-2 -m-2 hover:bg-slate-50 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
+            <img src="${escapeAttr(src)}" alt="${escapeAttr(displayName)}" loading="lazy"
+                 class="w-24 h-28 rounded-md object-cover bg-slate-100 shrink-0" onerror="this.src='${fallback}'" />
+            <div class="min-w-0">
+              <h4 class="font-extrabold text-slate-900 text-[15px] leading-snug group-hover:text-teal-700 transition">${displayName}</h4>
+              ${person.title ? `<p class="mt-0.5 text-xs text-slate-500 line-clamp-1">${person.title}</p>` : ''}
+              ${focus.length ? `<ul class="mt-2 space-y-1">${focus.map(f => `
+                <li class="flex items-start gap-1.5 text-xs text-slate-700"><span class="mt-[5px] w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0"></span><span>${f}</span></li>`).join('')}
+              </ul>` : ''}
+            </div>
+          </a>`;
+        }).join('')}
+      </div>
+  ` : `<div class="text-center py-12 text-sm text-slate-500">${tr('No matching members found.', 'Không tìm thấy thành viên phù hợp.')}</div>`;
 }
+
+const PEOPLE_ROLE_VI = {
+  'Core Leaders': 'Trưởng nhóm', 'Core Researchers': 'Nghiên cứu viên chính', 'Master Students': 'Học viên cao học',
+  'Master Students - Year 2': 'Học viên cao học – Năm 2', 'Master Students - Year 1': 'Học viên cao học – Năm 1',
+  'Undergraduate Students': 'Sinh viên', 'Alliance Cooperatives': 'Đối tác liên kết'
+};
+function peopleRoleLabel(role) { return getLang() === 'vi' && PEOPLE_ROLE_VI[role] ? PEOPLE_ROLE_VI[role] : role; }
+
+function personPhoto(person) {
+  const name = person.name || 'ANIE';
+  const initials = name.split(' ').filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase();
+  const fallback = `https://placehold.co/300x360/1e3d54/ffffff?text=${encodeURIComponent(initials || 'ANIE')}`;
+  return { src: person.avatar_url && String(person.avatar_url).trim() ? person.avatar_url : fallback, fallback };
+}
+
+// ── Detail pages (plain full pages, no modal): /team/<slug>, /publications/<slug>, /projects/<slug> ──
+// The slug comes from the name/title (accents removed); a number is added for duplicates.
+const DETAIL_PAGES = {
+  people: { base: '/team', titleField: 'name', section: 'teams', back: ['The ANIE Team', 'Đội ngũ ANIE'] },
+  publications: { base: '/publications', titleField: 'title', section: 'publications', back: ['Publications', 'Công bố khoa học'] },
+  demos_products: { base: '/projects', titleField: 'name', section: 'projects', back: ['Projects', 'Dự án'] }
+};
+const DETAIL_PATH_RE = /^\/(teams?|publications|projects)\/([^/]+)\/?$/i;
+
+function slugify(text) {
+  return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '') || 'item';
+}
+function recordSlugs(table) {
+  const used = {};
+  return (db[table] || []).map(r => {
+    const base = slugify(r[DETAIL_PAGES[table].titleField]);
+    used[base] = (used[base] || 0) + 1;
+    return used[base] === 1 ? base : `${base}-${used[base]}`;
+  });
+}
+function recordPath(table, rowIndex) { return DETAIL_PAGES[table].base + '/' + recordSlugs(table)[rowIndex]; }
+function personPath(rowIndex) { return recordPath('people', rowIndex); }
+function recordFromPath(pathname) {
+  const m = String(pathname || '').match(DETAIL_PATH_RE);
+  if (!m) return null;
+  const table = { team: 'people', teams: 'people', publications: 'publications', projects: 'demos_products' }[m[1].toLowerCase()];
+  return { table, rowIndex: recordSlugs(table).indexOf(decodeURIComponent(m[2]).toLowerCase()) };
+}
+
+// Small building blocks shared by the detail pages
+const pageHasText = v => v !== undefined && v !== null && String(v).trim() !== '';
+const pageSection = (title, body) => body ? `<div><h3 class="text-sm font-extrabold text-slate-900 mb-2">${title}</h3>${body}</div>` : '';
+const pagePara = v => `<p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">${v}</p>`;
+const pageBullets = items => items.length ? `<ul class="space-y-1">${items.map(f => `
+  <li class="flex items-start gap-2 text-sm text-slate-700"><span class="mt-[7px] w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0"></span><span>${f}</span></li>`).join('')}</ul>` : '';
+
+function pageFieldValue(col, val) {
+  if (col.type === 'image') return `<img src="${escapeAttr(val)}" alt="" class="max-w-xs rounded-lg border border-slate-200" />`;
+  if (col.type === 'video') return renderVideoPlayerHTML(val);
+  if (col.type === 'tags' || col.type === 'multiselect') return `<div class="flex flex-wrap gap-1.5">${renderTagChips(val)}</div>`;
+  if (col.type === 'url') return `<a href="${escapeAttr(val)}" target="_blank" rel="noopener" class="text-sm text-teal-700 font-semibold underline break-all">${val}</a>`;
+  return pagePara(val);
+}
+
+// Every column not already shown in a fixed spot (keeps custom CMS columns visible)
+function pageRemainingFields(table, record, skip) {
+  return (TABLE_SCHEMAS[table] || [])
+    .filter(col => col.name.toLowerCase() !== 'id' && !skip.includes(col.name) && pageHasText(record[col.name]))
+    .map(col => ({ col, label: fieldLabel(table, col), html: pageFieldValue(col, col.name === 'project_status' ? projectStatusLabel(record[col.name]) : record[col.name]) }));
+}
+
+function pageMediaSections(record) {
+  const links = Array.isArray(record.extra_links) ? record.extra_links : [];
+  const images = Array.isArray(record.extra_images) ? record.extra_images : [];
+  const videos = Array.isArray(record.extra_videos) ? record.extra_videos : [];
+  return [
+    pageSection(tr('Related links', 'Các đường dẫn liên quan'), links.length ? `<ul class="space-y-1">${links.map(l => `
+      <li class="flex items-start gap-2 text-sm"><i data-lucide="link" class="w-3.5 h-3.5 mt-1 text-slate-400 shrink-0"></i><a href="${escapeAttr(l.url)}" target="_blank" rel="noopener" class="text-teal-700 font-semibold hover:underline break-all">${l.label || l.url}</a></li>`).join('')}</ul>` : ''),
+    pageSection(tr('Images', 'Hình ảnh'), images.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-3">${images.map((img, i) => `
+      <figure class="space-y-1.5">
+        <button type="button" onclick="openImageLightbox(${i})" title="${tr('View full image', 'Xem ảnh đầy đủ')}"
+          class="w-full aspect-[4/3] flex items-center justify-center p-1.5 rounded-lg bg-slate-50 border border-slate-200 hover:border-teal-400 transition">
+          <img src="${escapeAttr(img.url)}" alt="${escapeAttr(img.caption || '')}" loading="lazy" class="max-w-full max-h-full rounded" />
+        </button>
+        ${img.caption ? `<figcaption class="text-xs text-slate-600 leading-relaxed line-clamp-3" title="${escapeAttr(img.caption)}">${img.caption}</figcaption>` : ''}
+      </figure>`).join('')}</div>` : ''),
+    pageSection(tr('Videos', 'Video'), videos.length ? `<div class="space-y-5">${videos.map(v => `
+      <div>${renderVideoPlayerHTML(v.url)}${v.caption ? `<p class="mt-1.5 text-xs text-slate-600">${v.caption}</p>` : ''}</div>`).join('')}</div>` : '')
+  ].join('');
+}
+
+// ---- Team member: photo + contact on the left, name, bio and titled sections on the right ----
+function buildPersonPage(person) {
+  const displayName = person.name || tr('ANIE member', 'Thành viên ANIE');
+  const { src, fallback } = personPhoto(person);
+  const about = pageHasText(person.extended_notes) && String(person.extended_notes).trim() !== String(person.bio || '').trim() ? person.extended_notes : '';
+  const extra = pageRemainingFields('people', person, ['avatar_url', 'name', 'role_category', 'title', 'academic_rank', 'research_focus', 'email', 'bio']);
+  return { title: displayName, html: `
+    <div class="grid grid-cols-1 md:grid-cols-[240px,1fr] gap-8 md:gap-12">
+      <aside class="space-y-4">
+        <img src="${escapeAttr(src)}" alt="${escapeAttr(displayName)}" class="w-full max-w-[240px] aspect-[5/6] object-cover rounded-md bg-slate-100" onerror="this.src='${fallback}'" />
+        ${person.role_category ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-800 border border-teal-200">${peopleRoleLabel(person.role_category)}</span>` : ''}
+        ${pageHasText(person.title) ? `<p class="text-sm text-slate-600 leading-relaxed">${person.title}</p>` : ''}
+        ${pageHasText(person.email) ? `<a href="mailto:${escapeAttr(person.email)}" class="flex items-center gap-2 text-sm font-semibold text-[#1e3d54] hover:text-teal-700"><i data-lucide="mail" class="w-4 h-4 shrink-0"></i><span class="min-w-0 [overflow-wrap:anywhere]">${person.email}</span></a>` : ''}
+      </aside>
+      <div class="space-y-7 min-w-0">
+        <div>
+          <h1 class="text-3xl sm:text-4xl font-extrabold text-[#1e3d54] leading-tight">${displayName}</h1>
+          ${pageHasText(person.academic_rank) ? `<p class="mt-2 text-sm font-semibold text-slate-500">${person.academic_rank}</p>` : ''}
+        </div>
+        ${pageHasText(person.bio) ? `<p class="text-[15px] text-slate-800 leading-relaxed whitespace-pre-line">${person.bio}</p>` : ''}
+        ${pageSection(tr('Research focus', 'Hướng nghiên cứu'), pageBullets(splitMultiValue(person.research_focus)))}
+        ${pageSection(tr('About', 'Giới thiệu'), about ? pagePara(about) : '')}
+        ${extra.map(f => pageSection(f.label, f.html)).join('')}
+        ${pageMediaSections(person)}
+      </div>
+    </div>` };
+}
+
+// ---- Publication: type · year, title, authors, venue, fields, then abstract and materials ----
+function buildPublicationPage(pub) {
+  const typeCol = getPubTypeColumn();
+  const typeKey = typeCol ? typeCol.name : 'pub_type';
+  const title = pub.title || tr('Publication', 'Công bố');
+  const abstract = pub.extended_notes || pub.content || pub.description || '';
+  const extra = pageRemainingFields('publications', pub, ['title', typeKey, 'venue', 'domain', 'year', 'authors', 'status']);
+  return { title, html: `
+    <article class="max-w-3xl space-y-7">
+      <header class="space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+          ${splitMultiValue(pub[typeKey]).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${t}</span>`).join('')}
+          ${pageHasText(pub.year) ? `<span class="text-sm font-semibold text-slate-500">${pub.year}</span>` : ''}
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-[#1e3d54] leading-tight">${title}</h1>
+        ${pageHasText(pub.authors) ? `<p class="text-[15px] text-slate-800">${pub.authors}</p>` : ''}
+        ${pageHasText(pub.venue) ? `<p class="text-sm italic font-semibold text-slate-600">${pub.venue}</p>` : ''}
+        ${pageHasText(pub.domain) ? `<div class="flex flex-wrap gap-1.5 pt-1">${renderTagChips(pub.domain)}</div>` : ''}
+      </header>
+      <div class="border-t border-slate-200"></div>
+      ${pageSection(tr('Abstract', 'Tóm tắt (Abstract)'), pageHasText(abstract) ? `<p class="text-[15px] text-slate-800 leading-relaxed whitespace-pre-line">${abstract}</p>` : '')}
+      ${extra.map(f => pageSection(f.label, f.html)).join('')}
+      ${pageMediaSections(pub)}
+    </article>` };
+}
+
+// ---- Project: status, name, cover, progress, key facts list, description, results, materials ----
+function buildProjectPage(prod) {
+  const name = prod.name || tr('ANIE project', 'Dự án ANIE');
+  const pct = getProjectProgress(prod);
+  const statusStyle = PROJECT_STATUS_STYLES[prod.project_status] || 'bg-slate-100 text-slate-700';
+  const description = prod.extended_notes || prod.description || '';
+  const facts = pageRemainingFields('demos_products', prod,
+    ['thumbnail_url', 'video_url', 'name', 'project_status', 'progress', 'target_condition', 'description', 'results']);
+  return { title: name, html: `
+    <article class="max-w-4xl space-y-8">
+      <header class="space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+          ${prod.project_status ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${statusStyle}">${projectStatusLabel(prod.project_status)}</span>` : ''}
+          ${pageHasText(prod.target_condition) ? `<span class="text-sm font-semibold text-teal-700">${prod.target_condition}</span>` : ''}
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-[#1e3d54] leading-tight">${name}</h1>
+        ${pct === null ? '' : `
+        <div class="max-w-md space-y-1.5">
+          <div class="flex items-center justify-between text-xs font-semibold"><span class="text-slate-500">${tr('Progress', 'Tiến độ')}</span><span class="text-[#1e3d54]">${pct}%</span></div>
+          <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full ${pct >= 100 ? 'bg-emerald-600' : 'bg-teal-600'}" style="width:${pct}%"></div></div>
+        </div>`}
+      </header>
+      ${pageHasText(prod.video_url) ? `<div>${renderVideoPlayerHTML(prod.video_url)}</div>`
+        : pageHasText(prod.thumbnail_url) ? `<img src="${escapeAttr(prod.thumbnail_url)}" alt="${escapeAttr(name)}" class="block max-w-full max-h-[460px] w-auto h-auto rounded-xl" onerror="this.remove()" />` : ''}
+      ${pageSection(tr('Project description', 'Mô tả dự án'), pageHasText(description) ? `<p class="text-[15px] text-slate-800 leading-relaxed whitespace-pre-line">${description}</p>` : '')}
+      ${pageSection(tr('Results', 'Kết quả'), pageHasText(prod.results) ? pagePara(prod.results) : '')}
+      ${facts.length ? `
+      <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-4 border-t border-slate-200 pt-6">
+        ${facts.map(f => `<div class="min-w-0"><dt class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">${f.label}</dt><dd>${f.html}</dd></div>`).join('')}
+      </dl>` : ''}
+      ${pageHasText(prod.video_url) && pageHasText(prod.thumbnail_url) ? pageSection(tr('Cover image', 'Ảnh minh họa'), `<img src="${escapeAttr(prod.thumbnail_url)}" alt="" class="max-w-sm rounded-lg border border-slate-200" />`) : ''}
+      ${pageMediaSections(prod)}
+    </article>` };
+}
+
+// Opens a record as its own page (public site). The CMS keeps the editable modal.
+function openRecordPage(table, rowIndex, { updateUrl = true } = {}) {
+  const record = (db[table] || [])[rowIndex];
+  const box = document.getElementById('detailPageContainer');
+  const cfg = DETAIL_PAGES[table];
+  if (!cfg || window.ANIE_PAGE === 'cms' || !box) return openItemDetailModal(table, rowIndex);
+  if (!record) return switchSection(cfg ? cfg.section : 'home');
+  currentDetailTable = table;          // used by the image lightbox
+  currentDetailIndex = rowIndex;
+
+  const page = table === 'people' ? buildPersonPage(record)
+    : table === 'publications' ? buildPublicationPage(record) : buildProjectPage(record);
+  box.innerHTML = page.html;
+  const back = document.getElementById('detailBackLink');
+  if (back) {
+    back.href = cfg.base;
+    back.onclick = e => { e.preventDefault(); switchSection(cfg.section); };
+    back.querySelector('span').textContent = tr(cfg.back[0], cfg.back[1]);
+  }
+
+  switchSection('detail', { updateUrl: false });
+  const path = recordPath(table, rowIndex);
+  if (updateUrl && window.location.pathname !== path) window.history.pushState(null, '', path);
+  document.title = `${page.title} | ANIE`;
+  if (window.lucide) lucide.createIcons();
+}
+function openPersonPage(rowIndex, opts) { openRecordPage('people', rowIndex, opts); }
 
 // 4. COLLABORATION (Shown inside Contact drawer)
 function renderCollaboration() {
@@ -1352,12 +1560,25 @@ function sectionFromLocation() {
   const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
   // Old "#projects" style links only count on the root address.
   const name = (!path || path === 'index.html') ? window.location.hash.slice(1).toLowerCase() : path;
+  const detail = name.match(/^(teams?|publications|projects)\/[^/]+$/); // a detail page lives under its section
+  if (detail) return alias[detail[1]];
   return alias[name] || 'home';
 }
 
+// Show whatever the current address points to (used on back/forward and after data loads).
+function routeFromLocation() {
+  const rec = recordFromPath(window.location.pathname);
+  if (rec && rec.rowIndex >= 0) return openRecordPage(rec.table, rec.rowIndex, { updateUrl: false });
+  const section = sectionFromLocation();
+  if (rec) window.history.replaceState(null, '', SECTION_PATHS[section]); // unknown item → its list
+  switchSection(section, { updateUrl: false });
+}
+
 window.addEventListener('popstate', () => {
-  if (window.ANIE_PAGE !== 'cms') switchSection(sectionFromLocation(), { updateUrl: false });
+  if (window.ANIE_PAGE !== 'cms') routeFromLocation();
 });
+
+const PAGE_TITLE = document.title;
 
 function switchSection(sectionKey, { updateUrl = true } = {}) {
   if (sectionKey === 'demo') sectionKey = 'projects';
@@ -1365,8 +1586,9 @@ function switchSection(sectionKey, { updateUrl = true } = {}) {
     const path = SECTION_PATHS[sectionKey] || '/';
     if (window.location.pathname !== path) window.history.pushState(null, '', path);
   }
+  if (sectionKey !== 'detail') document.title = PAGE_TITLE;
   document.querySelectorAll('.emog-nav-btn').forEach(btn => btn.classList.remove('active-nav'));
-  const activeBtn = document.getElementById('nav-' + (sectionKey === 'demo' ? 'projects' : sectionKey));
+  const activeBtn = document.getElementById('nav-' + (sectionKey === 'detail' ? (DETAIL_PAGES[currentDetailTable] || {}).section : sectionKey));
   if (activeBtn) activeBtn.classList.add('active-nav');
 
   const map = {
@@ -1375,6 +1597,7 @@ function switchSection(sectionKey, { updateUrl = true } = {}) {
     projects: 'sec-projects',
     demo: 'sec-projects', // old links / bookmarks
     teams: 'sec-teams',
+    detail: 'sec-detail',
     contact: 'sec-contact'
   };
 
@@ -2956,9 +3179,11 @@ async function resetHeaderLogos() {
 // Initialize Portal (public page: on load; CMS page: after a successful login)
 async function initPortal() {
   // Open the section named in the address before data loads (no flash of the home page).
-  const section = sectionFromLocation();
+  const isPublic = window.ANIE_PAGE !== 'cms';
+  const memberPath = DETAIL_PATH_RE.test(window.location.pathname);
+  const section = isPublic ? sectionFromLocation() : 'home';
   if (section !== 'home') {
-    window.history.replaceState(null, '', SECTION_PATHS[section]); // tidy up #hash / alias links
+    if (!memberPath) window.history.replaceState(null, '', SECTION_PATHS[section]); // tidy up #hash / alias links
     switchSection(section, { updateUrl: false });
   }
   await loadFromServer();
@@ -2966,5 +3191,6 @@ async function initPortal() {
   renderAllSections();
   renderCMSTable();
   renderCMSTableCountCards();
+  if (isPublic && memberPath) routeFromLocation(); // detail pages need the data first
 }
 if (window.ANIE_PAGE !== 'cms') window.addEventListener('DOMContentLoaded', initPortal);
