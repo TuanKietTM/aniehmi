@@ -998,6 +998,7 @@ const CONTACT_FIELDS = [
   { key: 'lab_short', label: 'Tên viết tắt', placeholder: 'HMI Lab', default: 'HMI Lab' },
   { key: 'faculty', label: 'Khoa / Trường', placeholder: 'Faculty of Information Technology • VNU-UET', default: 'Faculty of Information Technology • VNU-UET' },
   { key: 'address', label: 'Địa chỉ hiển thị', placeholder: 'Nhà E3, 144 Xuân Thủy, Cầu Giấy, Hà Nội', default: 'Nhà E3, 144 Xuân Thủy, Cầu Giấy, Hà Nội (VNU-UET)' },
+  { key: 'address_en', label: 'Địa chỉ hiển thị (tiếng Anh)', placeholder: 'E3 Building, 144 Xuan Thuy, Cau Giay, Hanoi, Vietnam', default: 'E3 Building, 144 Xuan Thuy, Cau Giay, Hanoi, Vietnam (VNU-UET)' },
   { key: 'map_query', label: 'Địa điểm trên Google Maps (tên hoặc địa chỉ để tìm)', placeholder: 'Trường Đại học Công nghệ - ĐHQGHN, 144 Xuân Thủy...', default: 'Trường Đại học Công nghệ - ĐHQGHN, 144 Xuân Thủy, Cầu Giấy, Hà Nội' }
 ];
 let siteSettings = {};
@@ -1007,6 +1008,9 @@ function getContactInfo() {
   try { saved = JSON.parse(siteSettings[CONTACT_SETTING_KEY] || '{}') || {}; } catch (e) { saved = {}; }
   const info = {};
   CONTACT_FIELDS.forEach(f => { info[f.key] = typeof saved[f.key] === 'string' ? saved[f.key].trim() : f.default; });
+  // Settings saved before address_en existed: don't pair a customised address with the default English one.
+  const viDefault = CONTACT_FIELDS.find(f => f.key === 'address').default;
+  if (typeof saved.address_en !== 'string' && info.address !== viDefault) info.address_en = '';
   return info;
 }
 
@@ -1021,7 +1025,12 @@ function applyContactInfo() {
   const mapLang = encodeURIComponent(window.ANIE_SITE_LANG || 'en'); // Google Maps UI and labels follow the chosen language
   const shortUrl = u => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/^facebook\.com/i, 'fb.com').replace(/\/$/, '');
   const binders = {
-    'data-c-text': (el, k) => { el.textContent = info[k] || ''; return info[k]; },
+    'data-c-text': (el, k) => {
+      // The address has its own English version; Vietnamese visitors (and the CMS) see the Vietnamese one.
+      const value = k === 'address' && getLang() !== 'vi' ? (info.address_en || info.address) : info[k];
+      el.textContent = value || '';
+      return value;
+    },
     'data-c-href': (el, k) => { const u = safeHttpUrl(info[k]); el.href = u || '#'; return u; },
     'data-c-url-text': (el, k) => { const u = safeHttpUrl(info[k]); el.textContent = u ? shortUrl(u) : ''; return u; },
     // Open Gmail's compose window in a new tab: mailto: does nothing on machines without a default mail app
