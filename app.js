@@ -1340,7 +1340,7 @@ const DETAIL_PATH_RE = /^\/(teams?|publications|projects)\/([^/]+)\/?$/i;
 
 function slugify(text) {
   return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd')
-    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '') || 'item';
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'item';
 }
 function recordSlugs(table) {
   const used = {};
@@ -1356,7 +1356,12 @@ function recordFromPath(pathname) {
   const m = String(pathname || '').match(DETAIL_PATH_RE);
   if (!m) return null;
   const table = { team: 'people', teams: 'people', publications: 'publications', projects: 'demos_products' }[m[1].toLowerCase()];
-  return { table, rowIndex: recordSlugs(table).indexOf(decodeURIComponent(m[2]).toLowerCase()) };
+  const wanted = decodeURIComponent(m[2]).toLowerCase();
+  const slugs = recordSlugs(table);
+  let rowIndex = slugs.indexOf(wanted);
+  // Links shared earlier were cut at 80 characters — still open them.
+  if (rowIndex < 0 && wanted.length >= 70) rowIndex = slugs.findIndex(x => x.slice(0, 80).replace(/-+$/, '') === wanted);
+  return { table, rowIndex };
 }
 
 // Small building blocks shared by the detail pages
@@ -1568,7 +1573,10 @@ function sectionFromLocation() {
 // Show whatever the current address points to (used on back/forward and after data loads).
 function routeFromLocation() {
   const rec = recordFromPath(window.location.pathname);
-  if (rec && rec.rowIndex >= 0) return openRecordPage(rec.table, rec.rowIndex, { updateUrl: false });
+  if (rec && rec.rowIndex >= 0) {
+    window.history.replaceState(null, '', recordPath(rec.table, rec.rowIndex)); // show the full address
+    return openRecordPage(rec.table, rec.rowIndex, { updateUrl: false });
+  }
   const section = sectionFromLocation();
   if (rec) window.history.replaceState(null, '', SECTION_PATHS[section]); // unknown item → its list
   switchSection(section, { updateUrl: false });
