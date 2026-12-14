@@ -1120,25 +1120,57 @@ function publicationYear(pub) {
 }
 
 // 1. PUBLICATIONS -> Completed Reviews & Studies
+// Selected domain chip (lower-cased keyword) or 'ALL'.
+var pubDomainFilter = 'ALL';
+function setPubDomainFilter(key) {
+  // Clicking the active chip again returns to "All".
+  pubDomainFilter = (key === pubDomainFilter) ? 'ALL' : (key || 'ALL');
+  renderPublications();
+}
+
 function renderPublications() {
   const container = document.getElementById('publicationsContainer');
-  const filterSelect = document.getElementById('pubFilter');
   if (!container) return;
 
   const pubCol = getPubTypeColumn();
   const typeKey = pubCol ? pubCol.name : 'pub_type';
-  const pubOptions = (pubCol && Array.isArray(pubCol.options)) ? pubCol.options : PUB_TYPE_OPTIONS;
-  const currentVal = filterSelect ? filterSelect.value : 'ALL';
-  if (filterSelect) {
-    filterSelect.innerHTML = `<option value="ALL">${tr('All types', 'Tất cả loại hình')}</option>` +
-      pubOptions.map(o => `<option value="${o}" ${currentVal === o ? 'selected' : ''}>${o}</option>`).join('');
+
+  // Domain keyword chips (case-insensitive de-dup, first spelling wins), with counts.
+  const domainCounts = new Map();
+  (db.publications || []).forEach(pub => {
+    const seen = new Set();
+    splitMultiValue(pub.domain).forEach(label => {
+      const key = label.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      const entry = domainCounts.get(key) || { label, count: 0 };
+      entry.count++;
+      domainCounts.set(key, entry);
+    });
+  });
+  if (pubDomainFilter !== 'ALL' && !domainCounts.has(pubDomainFilter)) pubDomainFilter = 'ALL';
+  const chipBox = document.getElementById('pubDomainFilter');
+  if (chipBox) {
+    const chip = (key, label, count) => {
+      const active = pubDomainFilter === key;
+      const cls = active
+        ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+        : 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100 hover:border-teal-300';
+      return `<button type="button" data-domain="${escapeAttr(key)}" onclick="setPubDomainFilter(this.dataset.domain)" aria-pressed="${active}"
+        class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${cls}">${escapeAttr(label)}<span class="ml-1.5 ${active ? 'text-teal-100' : 'text-teal-600/70'} font-semibold">${count}</span></button>`;
+    };
+    const sorted = [...domainCounts.entries()].sort((a, b) => a[1].label.localeCompare(b[1].label));
+    chipBox.innerHTML = chip('ALL', tr('All', 'Tất cả'), (db.publications || []).length) +
+      sorted.map(([key, e]) => chip(key, e.label, e.count)).join('');
+    chipBox.classList.toggle('hidden', sorted.length === 0);
   }
 
   const indexed = (db.publications || []).map((pub, rowIndex) => ({ pub, rowIndex }));
   const sortEl = document.getElementById('pubSort');
   const sortDir = sortEl && sortEl.value === 'oldest' ? 1 : -1;
   const list = indexed
-    .filter(({ pub }) => currentVal === 'ALL' || splitMultiValue(pub[typeKey]).includes(currentVal))
+    .filter(({ pub }) => pubDomainFilter === 'ALL' ||
+      splitMultiValue(pub.domain).some(d => d.toLowerCase() === pubDomainFilter))
     .sort((a, b) => {
       const ya = publicationYear(a.pub), yb = publicationYear(b.pub);
       if (ya === null && yb === null) return a.rowIndex - b.rowIndex;
