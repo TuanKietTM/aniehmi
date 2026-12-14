@@ -1063,6 +1063,37 @@
                 [['viPlaceholder', 'placeholder'], ['viTitle', 'title'], ['viAriaLabel', 'aria-label']].forEach(([key, attr]) =>
                     document.querySelectorAll('[data-' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()) + ']')
                         .forEach(el => el.setAttribute(attr, el.dataset[key])));
+
+                // Text rendered later by app.js (buttons, headings, CMS content) that is already Vietnamese must not
+                // be machine-translated again, or words get mangled ("Công bố khoa học" → "Công khoa học").
+                const VI_CHARS = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
+                const isVietnamese = text => {
+                    const words = text.normalize('NFC').split(/\s+/).filter(w => /\p{L}/u.test(w));
+                    return words.length > 0 && words.filter(w => VI_CHARS.test(w)).length / words.length >= 0.4;
+                };
+                const protect = node => {
+                    const el = node.parentElement;
+                    if (!el || el.closest('.notranslate, script, style, textarea, font') || !isVietnamese(node.nodeValue)) return;
+                    let target = el;
+                    if (el.children.length && !isVietnamese(el.textContent)) { // mixed with other text: wrap only this part
+                        target = document.createElement('span');
+                        el.insertBefore(target, node);
+                        target.appendChild(node);
+                    }
+                    target.classList.add('notranslate');
+                    target.setAttribute('translate', 'no');
+                };
+                const scan = root => {
+                    if (root.nodeType === Node.TEXT_NODE) return protect(root);
+                    if (root.nodeType !== Node.ELEMENT_NODE) return;
+                    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                    const texts = [];
+                    while (walker.nextNode()) texts.push(walker.currentNode);
+                    texts.forEach(protect);
+                };
+                new MutationObserver(records => records.forEach(r => r.addedNodes.forEach(scan)))
+                    .observe(document.body, { childList: true, subtree: true });
+                scan(document.body);
             }
             // Google's script also writes googtrans on parent domains (e.g. .blife.ai for anie.blife.ai).
             // A stale copy on any level wins on reload, so clear every level, then write the new value on each one.
