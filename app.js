@@ -1018,6 +1018,7 @@ function safeHttpUrl(url) {
 function applyContactInfo() {
   const info = getContactInfo();
   const mapQ = encodeURIComponent(info.map_query || info.address || '');
+  const mapLang = encodeURIComponent(window.ANIE_SITE_LANG || 'en'); // Google Maps UI and labels follow the chosen language
   const shortUrl = u => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/^facebook\.com/i, 'fb.com').replace(/\/$/, '');
   const binders = {
     'data-c-text': (el, k) => { el.textContent = info[k] || ''; return info[k]; },
@@ -1031,9 +1032,9 @@ function applyContactInfo() {
       return info[k];
     },
     'data-c-email-text': (el, k) => { el.textContent = (info[k] || '').replace('@', '(@)'); return info[k]; },
-    'data-c-map-link': el => { el.href = mapQ ? 'https://maps.google.com/?q=' + mapQ : '#'; return mapQ; },
+    'data-c-map-link': el => { el.href = mapQ ? `https://maps.google.com/?q=${mapQ}&hl=${mapLang}` : '#'; return mapQ; },
     'data-c-map-embed': el => {
-      const src = mapQ ? `https://maps.google.com/maps?q=${mapQ}&t=&z=16&ie=UTF8&iwloc=&output=embed` : '';
+      const src = mapQ ? `https://maps.google.com/maps?q=${mapQ}&t=&z=16&ie=UTF8&iwloc=&output=embed&hl=${mapLang}` : '';
       if (src && el.getAttribute('src') !== src) el.setAttribute('src', src);
       return src;
     }
