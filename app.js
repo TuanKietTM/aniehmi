@@ -1157,7 +1157,7 @@ function renderPublications() {
         ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
         : 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100 hover:border-teal-300';
       return `<button type="button" data-domain="${escapeAttr(key)}" onclick="setPubDomainFilter(this.dataset.domain)" aria-pressed="${active}"
-        class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${cls}">${escapeAttr(label)}<span class="ml-1.5 ${active ? 'text-teal-100' : 'text-teal-600/70'} font-semibold">${count}</span></button>`;
+        class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${cls}"><span class="${key === 'ALL' ? '' : 'notranslate'}" ${key === 'ALL' ? '' : 'translate="no"'}>${escapeAttr(label)}</span><span class="ml-1.5 ${active ? 'text-teal-100' : 'text-teal-600/70'} font-semibold">${count}</span></button>`;
     };
     // Most publications first; ties alphabetically.
     const sorted = [...domainCounts.entries()].sort((a, b) => b[1].count - a[1].count || a[1].label.localeCompare(b[1].label));
@@ -1190,14 +1190,15 @@ function renderPublications() {
     <div onclick="openRecordPage('publications', ${rowIndex})"
       class="emog-card cursor-pointer group rounded-2xl border border-slate-200/90 bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-indigo-500">
       <div class="space-y-1.5 flex-1">
-        <div class="flex flex-wrap items-center gap-2">
+        <!-- Bibliographic data is shown exactly as entered: never machine-translated -->
+        <div class="notranslate flex flex-wrap items-center gap-2" translate="no">
           ${splitMultiValue(pub[typeKey]).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${t}</span>`).join('')}
           ${renderTagChips(pub.domain)}
           <span class="text-xs text-slate-400">• ${pub.year || ''}</span>
         </div>
-        <h4 class="font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm sm:text-base transition">${pub.title || ''}</h4>
-        ${pub.venue ? `<div class="text-xs font-semibold italic text-slate-700">${pub.venue}</div>` : ''}
-        <div class="text-xs text-slate-500">${pub.authors || 'ANIE Research Group'}</div>
+        <h4 class="notranslate font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm sm:text-base transition" translate="no">${pub.title || ''}</h4>
+        ${pub.venue ? `<div class="notranslate text-xs font-semibold italic text-slate-700" translate="no">${pub.venue}</div>` : ''}
+        <div class="notranslate text-xs text-slate-500" translate="no">${pub.authors || 'ANIE Research Group'}</div>
         ${renderCustomFieldsHTML('publications', pub, coreFields)}
         ${renderInlineExtraVideosOnCard(pub)}
       </div>
@@ -1443,7 +1444,7 @@ function buildPublicationPage(pub) {
   const extra = pageRemainingFields('publications', pub, ['title', typeKey, 'venue', 'domain', 'year', 'authors', 'status']);
   return { title, html: `
     <article class="max-w-3xl space-y-7">
-      <header class="space-y-3">
+      <header class="notranslate space-y-3" translate="no">
         <div class="flex flex-wrap items-center gap-2">
           ${splitMultiValue(pub[typeKey]).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${t}</span>`).join('')}
           ${pageHasText(pub.year) ? `<span class="text-sm font-semibold text-slate-500">${pub.year}</span>` : ''}
