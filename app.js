@@ -1302,7 +1302,7 @@ function renderPeople() {
           <a href="${personPath(rowIndex)}" onclick="openRecordPage('people', ${rowIndex}); return false;"
             class="group flex items-center gap-4 rounded-xl p-2 -m-2 hover:bg-slate-50 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
             <img src="${escapeAttr(src)}" alt="${escapeAttr(displayName)}" loading="lazy"
-                 class="w-24 h-28 rounded-md object-contain bg-slate-50 border border-slate-200 shrink-0" onerror="this.src='${fallback}'" />
+                 class="w-24 aspect-[5/6] rounded-md object-cover object-top bg-slate-100 shrink-0" onerror="this.src='${fallback}'" />
             <div class="min-w-0">
               <h4 class="font-extrabold text-slate-900 text-[15px] leading-snug group-hover:text-teal-700 transition">${displayName}</h4>
               ${person.title ? `<p class="mt-0.5 text-xs text-slate-500 line-clamp-1">${person.title}</p>` : ''}
@@ -1416,7 +1416,7 @@ function buildPersonPage(person) {
   return { title: displayName, html: `
     <div class="grid grid-cols-1 md:grid-cols-[240px,1fr] gap-8 md:gap-12">
       <aside class="space-y-4">
-        <img src="${escapeAttr(src)}" alt="${escapeAttr(displayName)}" class="w-full max-w-[240px] aspect-[5/6] object-contain rounded-md bg-slate-50 border border-slate-200" onerror="this.src='${fallback}'" />
+        <img src="${escapeAttr(src)}" alt="${escapeAttr(displayName)}" class="w-full max-w-[240px] aspect-[5/6] object-cover object-top rounded-md bg-slate-100" onerror="this.src='${fallback}'" />
         ${person.role_category ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-800 border border-teal-200">${peopleRoleLabel(person.role_category)}</span>` : ''}
         ${pageHasText(person.title) ? `<p class="text-sm text-slate-600 leading-relaxed">${person.title}</p>` : ''}
         ${pageHasText(person.email) ? `<a href="mailto:${escapeAttr(person.email)}" class="flex items-center gap-2 text-sm font-semibold text-[#1e3d54] hover:text-teal-700"><i data-lucide="mail" class="w-4 h-4 shrink-0"></i><span class="min-w-0 [overflow-wrap:anywhere]">${person.email}</span></a>` : ''}
