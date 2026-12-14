@@ -1343,7 +1343,28 @@ function renderCollaboration() {
 // ==========================================
 // NAVIGATION & ACCESSIBILITY
 // ==========================================
-function switchSection(sectionKey) {
+// Each section has its own address (anie.blife.ai/publications, /projects, …) so it can be
+// shared, bookmarked and reloaded. server.js already serves index.html for unknown paths.
+const SECTION_PATHS = { home: '/', publications: '/publications', projects: '/projects', teams: '/team', contact: '/contact' };
+
+function sectionFromLocation() {
+  const alias = { home: 'home', publications: 'publications', projects: 'projects', demo: 'projects', team: 'teams', teams: 'teams', contact: 'contact' };
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  // Old "#projects" style links only count on the root address.
+  const name = (!path || path === 'index.html') ? window.location.hash.slice(1).toLowerCase() : path;
+  return alias[name] || 'home';
+}
+
+window.addEventListener('popstate', () => {
+  if (window.ANIE_PAGE !== 'cms') switchSection(sectionFromLocation(), { updateUrl: false });
+});
+
+function switchSection(sectionKey, { updateUrl = true } = {}) {
+  if (sectionKey === 'demo') sectionKey = 'projects';
+  if (updateUrl && window.ANIE_PAGE !== 'cms') {
+    const path = SECTION_PATHS[sectionKey] || '/';
+    if (window.location.pathname !== path) window.history.pushState(null, '', path);
+  }
   document.querySelectorAll('.emog-nav-btn').forEach(btn => btn.classList.remove('active-nav'));
   const activeBtn = document.getElementById('nav-' + (sectionKey === 'demo' ? 'projects' : sectionKey));
   if (activeBtn) activeBtn.classList.add('active-nav');
@@ -2934,6 +2955,12 @@ async function resetHeaderLogos() {
 
 // Initialize Portal (public page: on load; CMS page: after a successful login)
 async function initPortal() {
+  // Open the section named in the address before data loads (no flash of the home page).
+  const section = sectionFromLocation();
+  if (section !== 'home') {
+    window.history.replaceState(null, '', SECTION_PATHS[section]); // tidy up #hash / alias links
+    switchSection(section, { updateUrl: false });
+  }
   await loadFromServer();
   await applySavedHeaderLogos();
   renderAllSections();
