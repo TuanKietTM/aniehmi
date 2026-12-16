@@ -1178,11 +1178,13 @@ function renderPublications() {
 
   const indexed = (db.publications || []).map((pub, rowIndex) => ({ pub, rowIndex }));
   const sortEl = document.getElementById('pubSort');
-  const sortDir = sortEl && sortEl.value === 'oldest' ? 1 : -1;
+  const sortMode = sortEl ? sortEl.value : 'custom';
+  const sortDir = sortMode === 'oldest' ? 1 : -1;
   const list = indexed
     .filter(({ pub }) => pubDomainFilter === 'ALL' ||
       splitMultiValue(pub.domain).some(d => d.toLowerCase() === pubDomainFilter))
     .sort((a, b) => {
+      if (sortMode === 'custom') return a.rowIndex - b.rowIndex; // order set in the CMS
       const ya = publicationYear(a.pub), yb = publicationYear(b.pub);
       if (ya === null && yb === null) return a.rowIndex - b.rowIndex;
       if (ya === null) return 1;           // no year → always at the end
@@ -1284,8 +1286,7 @@ function renderProjects() {
   `}).join('') || `<div class="col-span-full text-center py-12 text-sm text-slate-500">${tr('No matching projects found.', 'Không tìm thấy dự án phù hợp.')}</div>`;
 }
 
-// 3. TEAM -> One clean grid (role order kept for sorting, no group headings or counters)
-const PEOPLE_ROLE_ORDER = ['Core Leaders', 'Core Researchers', 'Master Students', 'Master Students - Year 2', 'Master Students - Year 1', 'Undergraduate Students', 'Alliance Cooperatives'];
+// 3. TEAM -> One clean grid, in the order set in the CMS (drag and drop in the Team table)
 
 function renderPeople() {
   const container = document.getElementById('peopleContainer');
@@ -1293,15 +1294,13 @@ function renderPeople() {
 
   const searchEl = document.getElementById('peopleSearch');
   const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
-  const rank = p => { const i = PEOPLE_ROLE_ORDER.indexOf(p.role_category); return i === -1 ? PEOPLE_ROLE_ORDER.length : i; };
 
   const list = (db.people || [])
     .map((person, rowIndex) => ({ person, rowIndex }))
     .filter(({ person }) => !query || [person.name, person.title, person.academic_rank, person.research_focus]
-      .some(v => v && String(v).toLowerCase().includes(query)))
-    .sort((a, b) => rank(a.person) - rank(b.person) || a.rowIndex - b.rowIndex);
+      .some(v => v && String(v).toLowerCase().includes(query)));
 
-  // One continuous grid (still ordered by role): photo on the left, name + research focus on the right.
+  // One continuous grid (in CMS order): photo on the left, name + research focus on the right.
   container.innerHTML = list.length ? `
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-8">
         ${list.map(({ person, rowIndex }) => {
@@ -1730,6 +1729,7 @@ function renderCMSTable() {
 
   thead.innerHTML = `
     <tr>
+      <th class="p-3 border-r border-slate-200 w-16 text-center" title="Kéo thả (hoặc dùng mũi tên) để đổi thứ tự hiển thị ngoài trang công khai">Thứ tự</th>
       ${schema.map(c => `<th class="p-3 border-r border-slate-200">${c.label} <span class="text-[10px] font-mono text-indigo-700 block">(${c.name})</span></th>`).join('')}
       <th class="p-3 text-right">Thao tác</th>
     </tr>
@@ -1738,8 +1738,18 @@ function renderCMSTable() {
   const indexedRows = rows.map((r, idx) => ({ r, idx }));
   const filtered = indexedRows.filter(({ r }) => !q || JSON.stringify(r).toLowerCase().includes(q));
 
+  // Reordering only makes sense on the full list (a filtered list hides rows)
+  const canReorder = !q;
+  const handleHint = canReorder ? 'Kéo để đổi thứ tự' : 'Xóa ô lọc để sắp xếp thứ tự';
+  const arrowCls = 'block mx-auto leading-none px-1 text-[10px] text-slate-400 hover:text-indigo-700 disabled:opacity-30 disabled:hover:text-slate-400';
   tbody.innerHTML = filtered.map(({ r, idx }) => `
-    <tr class="hover:bg-slate-50">
+    <tr class="hover:bg-slate-50" data-row-idx="${idx}">
+      <td class="p-2 border-r border-slate-100 text-center select-none">
+        <button type="button" ${canReorder ? '' : 'disabled'} title="${handleHint}" onclick="moveRecordBy('${currentCMSTable}', ${idx}, -1)" class="${arrowCls}" ${idx === 0 ? 'disabled' : ''}>▲</button>
+        <span class="${canReorder ? 'cursor-grab text-slate-500 hover:text-indigo-700' : 'text-slate-300'} text-base leading-none" title="${handleHint}"
+          ${canReorder ? 'onmousedown="this.closest(\'tr\').draggable = true" onmouseup="this.closest(\'tr\').draggable = false"' : ''}>⠿</span>
+        <button type="button" ${canReorder ? '' : 'disabled'} title="${handleHint}" onclick="moveRecordBy('${currentCMSTable}', ${idx}, 1)" class="${arrowCls}" ${idx === rows.length - 1 ? 'disabled' : ''}>▼</button>
+      </td>
       ${schema.map(c => {
         const val = r[c.name] !== undefined ? r[c.name] : '';
         if (c.type === 'image') {
@@ -1764,6 +1774,65 @@ function renderCMSTable() {
     </tr>
   `).join('');
 }
+
+// ── Reorder records (the array order is the display order on the public site) ──
+function moveRecord(tableName, from, insertBefore) {
+  const arr = db[tableName];
+  if (!Array.isArray(arr) || from < 0 || from >= arr.length) return;
+  const to = insertBefore > from ? insertBefore - 1 : insertBefore; // index after removing the dragged row
+  if (to === from || to < 0 || to >= arr.length) return;
+  const [item] = arr.splice(from, 1);
+  arr.splice(to, 0, item);
+  commitToServer();
+}
+function moveRecordBy(tableName, idx, delta) {
+  moveRecord(tableName, idx, delta > 0 ? idx + 2 : idx - 1);
+}
+
+(function initRecordDragAndDrop() {
+  const tbody = document.getElementById('cmsTableBody');
+  if (!tbody) return;
+  let dragIdx = null;
+  const clearMarks = () => tbody.querySelectorAll('tr').forEach(tr => tr.classList.remove('drop-before', 'drop-after', 'opacity-40'));
+  const dropInfo = e => {
+    const tr = e.target.closest('tr[data-row-idx]');
+    if (!tr) return null;
+    const idx = Number(tr.dataset.rowIdx);
+    const rect = tr.getBoundingClientRect();
+    return { tr, idx, after: e.clientY > rect.top + rect.height / 2 };
+  };
+  tbody.addEventListener('dragstart', e => {
+    const tr = e.target.closest && e.target.closest('tr[data-row-idx]');
+    if (!tr) return;
+    dragIdx = Number(tr.dataset.rowIdx);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(dragIdx));
+    setTimeout(() => tr.classList.add('opacity-40'), 0);
+  });
+  tbody.addEventListener('dragover', e => {
+    if (dragIdx === null) return;
+    const info = dropInfo(e);
+    if (!info) return;
+    e.preventDefault();
+    clearMarks();
+    tbody.querySelector(`tr[data-row-idx="${dragIdx}"]`)?.classList.add('opacity-40');
+    info.tr.classList.add(info.after ? 'drop-after' : 'drop-before');
+  });
+  tbody.addEventListener('drop', e => {
+    if (dragIdx === null) return;
+    const info = dropInfo(e);
+    e.preventDefault();
+    const from = dragIdx;
+    dragIdx = null;
+    clearMarks();
+    if (info) moveRecord(currentCMSTable, from, info.after ? info.idx + 1 : info.idx);
+  });
+  tbody.addEventListener('dragend', () => {
+    dragIdx = null;
+    clearMarks();
+    tbody.querySelectorAll('tr').forEach(tr => { tr.draggable = false; });
+  });
+})();
 
 // ==========================================
 // DYNAMIC SCHEMA MANAGER (ADD / EDIT / REMOVE ANY COLUMN & SELECT OPTIONS)
