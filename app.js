@@ -1769,6 +1769,7 @@ function renderCMSTable() {
       <td class="p-3 text-right whitespace-nowrap space-x-1">
         <button onclick="openItemDetailModal('${currentCMSTable}', ${idx})" class="px-2.5 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-semibold">Ảnh / Video / Link</button>
         <button onclick="openRecordModal('${currentCMSTable}', ${idx})" class="px-2.5 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-semibold">Sửa</button>
+        <button onclick="duplicateRecord('${currentCMSTable}', ${idx})" title="Tạo bản sao ngay bên dưới và mở để chỉnh sửa" class="px-2.5 py-1 rounded bg-teal-50 hover:bg-teal-100 text-teal-800 font-semibold">Nhân bản</button>
         <button onclick="deleteRecord('${currentCMSTable}', ${idx})" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Xóa</button>
       </td>
     </tr>
@@ -2853,6 +2854,22 @@ function saveRecordForm(e) {
 
   commitDatabase();
   closeRecordModal();
+}
+
+// Copies a record (all fields, images, videos and links) right below the original, then opens it for editing.
+function duplicateRecord(tableName, rowIndex) {
+  const rows = db[tableName];
+  if (!Array.isArray(rows) || !rows[rowIndex]) return;
+  const copy = JSON.parse(JSON.stringify(rows[rowIndex]));
+  // Mark the title/name so the copy is easy to tell apart (and to rename)
+  const schema = (TABLE_SCHEMAS[tableName] || []).filter(c => c.name.toLowerCase() !== 'id');
+  const titleCol = schema.find(c => ['name', 'title'].includes(c.name)) || schema.find(c => c.type === 'text');
+  if (titleCol && typeof copy[titleCol.name] === 'string' && copy[titleCol.name].trim()) {
+    copy[titleCol.name] = copy[titleCol.name].trim() + ' (bản sao)';
+  }
+  rows.splice(rowIndex + 1, 0, copy);
+  commitDatabase();
+  openRecordModal(tableName, rowIndex + 1);
 }
 
 function deleteRecord(tableName, rowIndex) {
