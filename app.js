@@ -2561,7 +2561,8 @@ function handleImageFileUpload(fileInput, targetInputId, previewImgId) {
 // ==========================================
 // RECORD ADD / EDIT / DELETE (INDEX-BASED, NO ID)
 // ==========================================
-function openRecordModal(tableName, rowIndex = null) {
+// `prefill`: starting values for a new record (used when an admin adds a partner from a collaboration request)
+function openRecordModal(tableName, rowIndex = null, prefill = null) {
   editingTable = tableName;
   editingRecordIndex = rowIndex;
   if (!Array.isArray(TABLE_SCHEMAS[tableName]) || TABLE_SCHEMAS[tableName].length === 0) {
@@ -2571,7 +2572,7 @@ function openRecordModal(tableName, rowIndex = null) {
     db[tableName] = [];
   }
   const schema = (TABLE_SCHEMAS[tableName] || []).filter(f => f.name.toLowerCase() !== 'id');
-  const record = (rowIndex !== null && rowIndex !== undefined) ? (db[tableName] || [])[rowIndex] : {};
+  const record = (rowIndex !== null && rowIndex !== undefined) ? (db[tableName] || [])[rowIndex] : (prefill || {});
 
   document.getElementById('recordModalTitle').textContent = (rowIndex !== null && rowIndex !== undefined)
     ? `Cập nhật bản ghi trong [${tableName}]`
@@ -2905,14 +2906,10 @@ async function submitQuickPartnerForm(e) {
     });
     const result = await res.json().catch(() => ({}));
     if (!res.ok || !result.success) throw new Error(result.error || `HTTP ${res.status}`);
-    if (!Array.isArray(db.news_collaboration)) db.news_collaboration = [];
-    db.news_collaboration.push({
-      cover_url: '', title: payload.name, entry_type: 'Partner Institution',
-      date_or_spec: payload.spec, summary: payload.contact, content: payload.notes
-    });
+    // The request goes to the admins only (CMS → Quản trị); it is not published on the page.
     form.reset();
-    renderAllSections();
-    showFeedback(tr('Thank you! Your collaboration request has been received.', 'Đã ghi nhận thông tin liên hệ & đăng ký hợp tác thành công!'), true);
+    showFeedback(tr('Thank you! Your request has been sent to the ANIE team, who will get back to you.',
+      'Đã gửi yêu cầu tới nhóm ANIE. Chúng tôi sẽ liên hệ lại với bạn. Xin cảm ơn!'), true);
   } catch (err) {
     showFeedback(tr('Could not send: ', 'Không gửi được: ') + err.message, false);
   } finally {

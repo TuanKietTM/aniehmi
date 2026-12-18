@@ -121,9 +121,11 @@
                     class="px-4 py-3 border-b-2 border-[#1e3d54] text-[#1e3d54]">Dữ liệu CMS</button>
                 <button id="tabUsers" onclick="showCmsTab('users')"
                     class="hidden px-4 py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800 items-center gap-2">
-                    <span>Tài khoản</span>
+                    <span>Tài khoản &amp; Yêu cầu</span>
                     <span id="pendingBadge"
                         class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] leading-none"></span>
+                    <span id="partnerBadge" title="Yêu cầu hợp tác chưa xử lý"
+                        class="hidden px-1.5 py-0.5 rounded-full bg-teal-600 text-white text-[10px] leading-none"></span>
                 </button>
             </div>
         </div>
@@ -402,6 +404,34 @@
                             </tr>
                         </thead>
                         <tbody id="usersTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+
+                <!-- Collaboration requests from the public Contact form (private: only admins see them) -->
+                <div class="flex flex-wrap items-end justify-between gap-3 pt-4">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-slate-900">Yêu cầu hợp tác</h2>
+                        <p class="text-xs text-slate-600 mt-0.5">Gửi từ biểu mẫu ở trang Liên hệ. Không hiển thị công
+                            khai: thêm vào danh sách đối tác nếu muốn đăng lên trang, rồi xóa yêu cầu đã xử lý.</p>
+                    </div>
+                    <button onclick="loadPartnerRequests()"
+                        class="text-xs px-3 py-1.5 rounded-full bg-white border border-slate-300 font-semibold hover:bg-slate-50">Làm
+                        mới</button>
+                </div>
+                <div id="partnerRequestsMsg" class="hidden text-xs font-semibold rounded-lg p-3 border"></div>
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-50 text-slate-600 uppercase tracking-wide text-[10px]">
+                            <tr>
+                                <th class="px-4 py-3">Đơn vị / Người gửi</th>
+                                <th class="px-4 py-3">Nhóm đối tác</th>
+                                <th class="px-4 py-3">Liên hệ</th>
+                                <th class="px-4 py-3">Nội dung</th>
+                                <th class="px-4 py-3">Gửi lúc</th>
+                                <th class="px-4 py-3 text-right">Hành động</th>
+                            </tr>
+                        </thead>
+                        <tbody id="partnerRequestsBody" class="divide-y divide-slate-100"></tbody>
                     </table>
                 </div>
             </div>
@@ -880,7 +910,7 @@
                 $('cmsUserChip').textContent = user.name + (user.role === 'admin' ? ' · Admin' : ' · Thành viên');
                 $('cmsUserChip').classList.remove('hidden');
                 $('btnCmsLogout').classList.remove('hidden');
-                if (user.role === 'admin') { const t = $('tabUsers'); t.classList.remove('hidden'); t.classList.add('flex'); loadUsers(); }
+                if (user.role === 'admin') { const t = $('tabUsers'); t.classList.remove('hidden'); t.classList.add('flex'); loadUsers(); loadPartnerRequests(); }
                 await initPortal();
                 switchPortalMode('member');
                 showCmsTab('data');
@@ -894,7 +924,7 @@
                 if (me && me.role === 'admin') {
                     $('tabUsers').className = 'flex items-center gap-2 px-4 py-3 border-b-2 ' + (data ? 'border-transparent text-slate-500 hover:text-slate-800' : 'border-[#1e3d54] text-[#1e3d54]');
                 }
-                if (!data) loadUsers();
+                if (!data) { loadUsers(); loadPartnerRequests(); }
                 lucide.createIcons();
             };
 
@@ -965,6 +995,61 @@
                     if (!res.ok) usersMsg(data.error || 'Thao tác thất bại.', 'err'); else usersMsg('');
                     await loadUsers();
                 } catch (err) { usersMsg('Không kết nối được server.', 'err'); }
+            });
+
+            // ── admin: collaboration requests from the public Contact form ──
+            let partnerRequests = [];
+            const partnerMsg = (t, k) => { const el = $('partnerRequestsMsg'); msg(el, t, k); if (t) el.classList.remove('mb-4'); };
+
+            window.loadPartnerRequests = async function () {
+                try {
+                    const res = await fetch('/api/admin/partner-requests');
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) return partnerMsg(data.error || 'Không tải được danh sách yêu cầu.', 'err');
+                    partnerRequests = data.requests || [];
+                    partnerMsg('');
+                    renderPartnerRequests();
+                } catch (err) { partnerMsg('Không kết nối được server.', 'err'); }
+            };
+
+            function renderPartnerRequests() {
+                const badge = $('partnerBadge');
+                badge.textContent = partnerRequests.length; badge.classList.toggle('hidden', partnerRequests.length === 0);
+                $('partnerRequestsBody').innerHTML = partnerRequests.length ? partnerRequests.map(r => `<tr class="align-top">
+        <td class="px-4 py-3 font-semibold text-slate-900">${esc(r.name)}</td>
+        <td class="px-4 py-3 text-slate-600">${esc(r.spec)}</td>
+        <td class="px-4 py-3 text-slate-600 [overflow-wrap:anywhere]">${esc(r.contact)}</td>
+        <td class="px-4 py-3 text-slate-600 whitespace-pre-line max-w-md">${esc(r.notes)}</td>
+        <td class="px-4 py-3 text-slate-500 whitespace-nowrap">${esc(new Date(r.created_at).toLocaleString('vi-VN'))}</td>
+        <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+          <button data-act="publish" data-id="${esc(r.id)}" class="px-2.5 py-1 rounded-md font-bold bg-emerald-600 hover:bg-emerald-700 text-white" title="Mở biểu mẫu thêm đối tác (bảng news_collaboration), đã điền sẵn tên, nhóm và nội dung. Thông tin liên hệ không được điền sẵn.">Thêm vào danh sách đối tác</button>
+          <button data-act="delete" data-id="${esc(r.id)}" class="px-2.5 py-1 rounded-md font-bold text-rose-600 hover:underline">Xóa</button>
+        </td>
+      </tr>`).join('') : '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">Chưa có yêu cầu nào.</td></tr>';
+            }
+
+            $('partnerRequestsBody').addEventListener('click', async (e) => {
+                const b = e.target.closest('button[data-act]');
+                if (!b) return;
+                const r = partnerRequests.find(x => x.id === b.dataset.id);
+                if (!r) return;
+                if (b.dataset.act === 'publish') {
+                    // Contact details stay private unless the admin types them in (summary is left empty on purpose)
+                    showCmsTab('data');
+                    selectCMSTable('news_collaboration');
+                    openRecordModal('news_collaboration', null, {
+                        title: r.name, entry_type: 'Partner Institution', date_or_spec: r.spec, summary: '', content: r.notes
+                    });
+                    return;
+                }
+                if (!confirm(`Xóa yêu cầu hợp tác của "${r.name}"?`)) return;
+                b.disabled = true;
+                try {
+                    const res = await fetch(`/api/admin/partner-requests/${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) partnerMsg(data.error || 'Thao tác thất bại.', 'err'); else partnerMsg('');
+                    await loadPartnerRequests();
+                } catch (err) { partnerMsg('Không kết nối được server.', 'err'); }
             });
 
             // token rejected by the server (expired / revoked)

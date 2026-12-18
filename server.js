@@ -216,6 +216,16 @@ const SCHEMA_SQL = [
   `CREATE TABLE IF NOT EXISTS cms_secrets (
      \`key\`   VARCHAR(191) NOT NULL PRIMARY KEY,
      value   TEXT         NOT NULL
+   ) ${TABLE_OPTIONS}`,
+  // Requests sent by visitors through the public collaboration form. Private: only admins read them
+  // (GET /api/admin/partner-requests); they are never part of GET /api/data.
+  `CREATE TABLE IF NOT EXISTS cms_partner_requests (
+     id          VARCHAR(64)  NOT NULL PRIMARY KEY,
+     name        VARCHAR(191) NOT NULL,
+     spec        VARCHAR(191) NOT NULL DEFAULT '',
+     contact     VARCHAR(255) NOT NULL,
+     notes       TEXT         NOT NULL,
+     created_at  VARCHAR(40)  NOT NULL
    ) ${TABLE_OPTIONS}`
 ];
 
@@ -452,28 +462,51 @@ app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
   }
 });
 
-/** Public contact/partnership form: appends one entry server-side, so guests never need write access. */
+/**
+ * Public contact/partnership form. The request is stored privately (cms_partner_requests) for the admins to
+ * review in /cms: it is NOT published on the site and the visitor's contact details stay private.
+ */
+const MAX_PARTNER_REQUESTS = 500; // stops a spammer from filling the database; admins delete handled requests
 app.post('/api/partner-request', rateLimit('partner', 5, 60 * 60 * 1000), async (req, res) => {
   try {
+    const body = req.body || {};
     const clip = (v, n) => String(v || '').trim().slice(0, n);
-    const name = clip(req.body.name, 150);
-    const contact = clip(req.body.contact, 200);
+    const name = clip(body.name, 150);
+    const contact = clip(body.contact, 200);
     if (!name || !contact) return res.status(400).json({ success: false, error: 'Vui lòng nhập tên đơn vị và thông tin liên hệ' });
-    const entry = {
-      cover_url: '', title: name, entry_type: 'Partner Institution',
-      date_or_spec: clip(req.body.spec, 150), summary: contact, content: clip(req.body.notes, 2000)
-    };
-    const r = await db.execute({ sql: "SELECT data FROM cms_data WHERE table_name = 'news_collaboration'", args: [] });
-    const rows = r.rows.length ? JSON.parse(r.rows[0].data) : [];
-    rows.push(entry);
+    const count = await db.execute('SELECT COUNT(*) AS cnt FROM cms_partner_requests');
+    if (count.rows[0].cnt >= MAX_PARTNER_REQUESTS) {
+      console.warn('[WARN] POST /api/partner-request: inbox full, request refused');
+      return res.status(503).json({ success: false, error: 'Hiện chưa nhận thêm yêu cầu, vui lòng liên hệ qua email' });
+    }
     await db.execute({
-      sql: "REPLACE INTO cms_data (table_name, data) VALUES ('news_collaboration', ?)",
-      args: [JSON.stringify(rows)]
+      sql: 'INSERT INTO cms_partner_requests (id, name, spec, contact, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      args: [uuidv4(), name, clip(body.spec, 150), contact, clip(body.notes, 2000), new Date().toISOString()]
     });
     res.json({ success: true });
   } catch (err) {
     console.error('[ERROR] POST /api/partner-request:', err.message);
     res.status(500).json({ success: false, error: 'Không gửi được yêu cầu' });
+  }
+});
+
+app.get('/api/admin/partner-requests', requireAdmin, async (req, res) => {
+  try {
+    const r = await db.execute('SELECT id, name, spec, contact, notes, created_at FROM cms_partner_requests ORDER BY created_at DESC');
+    res.json({ success: true, requests: r.rows.map((x) => ({ ...x })) });
+  } catch (err) {
+    console.error('[ERROR] GET /api/admin/partner-requests:', err.message);
+    res.status(500).json({ success: false, error: 'Không tải được danh sách yêu cầu' });
+  }
+});
+
+app.delete('/api/admin/partner-requests/:id', requireAdmin, async (req, res) => {
+  try {
+    await db.execute({ sql: 'DELETE FROM cms_partner_requests WHERE id = ?', args: [req.params.id] });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('[ERROR] DELETE /api/admin/partner-requests:', err.message);
+    res.status(500).json({ success: false, error: 'Không xóa được yêu cầu' });
   }
 });
 
