@@ -2500,6 +2500,32 @@ function removeDetailVideo(idx) {
   openItemDetailModal(currentDetailTable, currentDetailIndex);
 }
 
+// Largest video the server accepts (MAX_VIDEO_MB in server.js): Cloudflare in front of the site refuses uploads over 100 MB.
+const MAX_VIDEO_UPLOAD_MB = 95;
+
+// The server converts an uploaded video in the background: ask every 3 s until it is ready. Returns { url } or { error }.
+async function waitForVideoJob(jobId, statusEl) {
+  const started = Date.now();
+  while (Date.now() - started < 2 * 60 * 60 * 1000) {
+    await new Promise(r => setTimeout(r, 3000));
+    let res, result;
+    try {
+      res = await fetch(`${API_BASE}/api/upload-video/${encodeURIComponent(jobId)}`);
+      result = await res.json().catch(() => ({}));
+    } catch (e) { continue; } // network hiccup: ask again
+    if (!res.ok) return { error: result.error || `HTTP ${res.status}` };
+    if (result.status === 'done' && result.url) return { url: result.url };
+    if (result.status === 'error') return { error: result.error || 'chuyển đổi thất bại' };
+    if (statusEl) {
+      const waited = Math.round((Date.now() - started) / 1000);
+      statusEl.textContent = result.status === 'queued'
+        ? `Đã tải lên, đang chờ tới lượt chuyển đổi… (${waited} giây)`
+        : `Server đang chuyển đổi sang HLS, vui lòng chờ… (${waited} giây)`;
+    }
+  }
+  return { error: 'quá thời gian chờ chuyển đổi' };
+}
+
 // High-capacity video upload (Server /api/upload-video with progress + fast IndexedDB fallback)
 async function handleVideoFileUpload(fileInput, targetInputId, statusElId) {
   const file = fileInput.files && fileInput.files[0];
@@ -2515,7 +2541,11 @@ async function handleVideoFileUpload(fileInput, targetInputId, statusElId) {
 
   // 1. Try uploading to backend server (/api/upload-video) with live % progress & timeout
   let failReason = isServerConnected ? '' : 'chưa kết nối được server (/api/data không phản hồi JSON)';
-  if (isServerConnected) {
+  const tooBig = sizeMB > MAX_VIDEO_UPLOAD_MB;
+  if (tooBig) {
+    failReason = `video ${sizeMB.toFixed(0)} MB vượt giới hạn ${MAX_VIDEO_UPLOAD_MB} MB của server – hãy nén video hoặc đăng lên YouTube rồi dán link`;
+  }
+  if (isServerConnected && !tooBig) {
     const serverUrl = await new Promise((resolveUrl) => {
       const resolve = (url, reason) => { if (!url) failReason = reason || 'lỗi không xác định'; resolveUrl(url); };
       const xhr = new XMLHttpRequest();
@@ -2542,6 +2572,12 @@ async function handleVideoFileUpload(fileInput, targetInputId, statusElId) {
           const ct = xhr.getResponseHeader('content-type') || '';
           if (ct.includes('application/json')) {
             const result = JSON.parse(xhr.responseText);
+            if (xhr.status === 202 && result.success && result.jobId) { // accepted: converted in the background
+              if (statusEl) statusEl.textContent = 'Đã tải lên, server đang chuyển đổi sang HLS…';
+              waitForVideoJob(result.jobId, statusEl).then(({ url, error }) =>
+                resolve(url ? (url.startsWith('http') ? url : `${API_BASE}${url}`) : null, error));
+              return;
+            }
             if (xhr.status >= 200 && xhr.status < 300 && result.success && result.url) {
               resolve(result.url.startsWith('http') ? result.url : `${API_BASE}${result.url}`);
               return;

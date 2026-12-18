@@ -101,12 +101,16 @@ spawn(FFMPEG_BIN, ['-version'])
   .on('error', () => console.warn('[WARN] FFmpeg not found – /api/upload-video disabled (set FFMPEG_PATH or install ffmpeg)'))
   .on('close', (code) => { ffmpegAvailable = code === 0; });
 
+// The site is behind Cloudflare (free plan): it accepts uploads of at most 100 MB and waits at most 100 s for an
+// answer. So the limit stays under 100 MB, and the conversion runs in the background (see /api/upload-video).
+// app.js (MAX_VIDEO_UPLOAD_MB) uses the same limit.
+const MAX_VIDEO_MB = Number(process.env.MAX_VIDEO_MB) || 95;
 const videoUpload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, VIDEO_TMP_DIR),
     filename: (req, file, cb) => cb(null, `${uuidv4()}${path.extname(file.originalname).toLowerCase()}`)
   }),
-  limits: { fileSize: 300 * 1024 * 1024 }, // 300MB
+  limits: { fileSize: MAX_VIDEO_MB * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const okExt = /\.(mp4|webm|ogg|ogv|mov|m4v|mkv|avi)$/i.test(file.originalname);
     if (okExt && /^video\//.test(file.mimetype)) return cb(null, true);
@@ -885,13 +889,50 @@ app.post('/api/upload-logo', requireMember, receiveLogo, async (req, res) => {
 });
 
 /**
+ * Video conversions run in the background, one at a time (FFmpeg uses every CPU core): the upload request
+ * answers at once and the browser asks GET /api/upload-video/:id until the video is ready.
+ * Jobs are kept in memory for an hour after they finish; a restart forgets unfinished ones.
+ */
+const videoJobs = new Map(); // id → { status: 'queued' | 'processing' | 'done' | 'error', error }
+let videoQueue = Promise.resolve();
+
+async function convertAndStoreVideo(id, tmpPath) {
+  const job = videoJobs.get(id);
+  job.status = 'processing';
+  const outDir = path.join(VIDEO_TMP_DIR, id);
+  try {
+    await convertToHLS(tmpPath, outDir);
+    // Store segments first, playlist last, so a partial upload is never playable
+    const files = fs.readdirSync(outDir).sort((a, b) => (a.endsWith('.m3u8') ? 1 : 0) - (b.endsWith('.m3u8') ? 1 : 0));
+    for (const name of files) {
+      await db.execute({
+        sql: 'REPLACE INTO cms_videos (video_id, file_name, content_type, data) VALUES (?, ?, ?, ?)',
+        args: [id, name, VIDEO_MIME[path.extname(name)] || 'application/octet-stream', fs.readFileSync(path.join(outDir, name))]
+      });
+    }
+    job.status = 'done';
+  } catch (err) {
+    console.error('[ERROR] video conversion:', err.message);
+    await db.execute({ sql: 'DELETE FROM cms_videos WHERE video_id = ?', args: [id] }).catch(() => {});
+    job.status = 'error';
+    job.error = 'Chuyển đổi HLS thất bại (file hỏng hoặc định dạng không hỗ trợ)';
+  } finally {
+    fs.rm(tmpPath, { force: true }, () => {});
+    fs.rm(outDir, { recursive: true, force: true }, () => {});
+    setTimeout(() => videoJobs.delete(id), 60 * 60 * 1000).unref();
+  }
+}
+
+/**
  * POST /api/upload-video
- * Receives a video file, transcodes it with FFmpeg into HLS and returns the .m3u8 URL.
+ * Receives a video file and queues its conversion to HLS. Answers 202 { jobId } at once:
+ * poll GET /api/upload-video/:jobId for { status, url }.
  */
 app.post('/api/upload-video', requireMember, (req, res) => {
-  videoUpload.single('video')(req, res, async (uploadErr) => {
+  videoUpload.single('video')(req, res, (uploadErr) => {
     if (uploadErr) {
-      return res.status(400).json({ success: false, error: uploadErr.message });
+      const tooBig = uploadErr.code === 'LIMIT_FILE_SIZE';
+      return res.status(tooBig ? 413 : 400).json({ success: false, error: tooBig ? `Video tối đa ${MAX_VIDEO_MB} MB` : uploadErr.message });
     }
     if (!req.file) {
       return res.status(400).json({ success: false, error: 'Không có file video được tải lên' });
@@ -902,31 +943,28 @@ app.post('/api/upload-video', requireMember, (req, res) => {
       return res.status(503).json({ success: false, error: 'Server chưa cài FFmpeg' });
     }
     const id = uuidv4();
-    const outDir = path.join(VIDEO_TMP_DIR, id);
-    try {
-      await convertToHLS(tmpPath, outDir);
-      // Store segments first, playlist last, so a partial upload is never playable
-      const files = fs.readdirSync(outDir).sort((a, b) => (a.endsWith('.m3u8') ? 1 : 0) - (b.endsWith('.m3u8') ? 1 : 0));
-      for (const name of files) {
-        await db.execute({
-          sql: 'REPLACE INTO cms_videos (video_id, file_name, content_type, data) VALUES (?, ?, ?, ?)',
-          args: [id, name, VIDEO_MIME[path.extname(name)] || 'application/octet-stream', fs.readFileSync(path.join(outDir, name))]
-        });
-      }
-      res.json({
-        success: true,
-        url: `/uploads/videos/${id}/index.m3u8`,
-        originalName: req.file.originalname,
-        size: req.file.size
-      });
-    } catch (err) {
-      console.error('[ERROR] POST /api/upload-video:', err.message);
-      db.execute({ sql: 'DELETE FROM cms_videos WHERE video_id = ?', args: [id] }).catch(() => {});
-      res.status(500).json({ success: false, error: 'Chuyển đổi HLS thất bại' });
-    } finally {
-      fs.rm(tmpPath, { force: true }, () => {});
-      fs.rm(outDir, { recursive: true, force: true }, () => {});
-    }
+    videoJobs.set(id, { status: 'queued' });
+    videoQueue = videoQueue.then(() => convertAndStoreVideo(id, tmpPath));
+    res.status(202).json({
+      success: true,
+      jobId: id,
+      statusUrl: `/api/upload-video/${id}`,
+      originalName: req.file.originalname,
+      size: req.file.size
+    });
+  });
+});
+
+app.get('/api/upload-video/:id', requireMember, (req, res) => {
+  const job = videoJobs.get(req.params.id);
+  if (!job) {
+    return res.status(404).json({ success: false, error: 'Không tìm thấy video đang chuyển đổi (server có thể vừa khởi động lại), vui lòng tải lên lại' });
+  }
+  res.json({
+    success: true,
+    status: job.status,
+    url: job.status === 'done' ? `/uploads/videos/${req.params.id}/index.m3u8` : undefined,
+    error: job.error
   });
 });
 
