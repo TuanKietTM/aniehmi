@@ -35,6 +35,12 @@ app.use(express.json({ limit: '10mb' })); // large for base64 images
 // (Cloudflare's CF-Connecting-IP); otherwise req.ip is the address of a Cloudflare server.
 app.set('trust proxy', 1);
 
+/** Logs the real error; the visitor only gets a generic message (database details are not for the public). */
+function serverError(res, req, err) {
+  console.error(`[ERROR] ${req.method} ${req.originalUrl}:`, err);
+  res.status(500).json({ success: false, error: 'Lỗi máy chủ, vui lòng thử lại sau' });
+}
+
 // Serve ONLY the front-end files (never the whole project folder: it holds server.js, .env, ...)
 const PAGE_FILES = { '/': 'index.html', '/index.html': 'index.html', '/cms': 'cms.html', '/cms.html': 'cms.html' };
 const ASSET_FILES = ['app.js', 'style.css'];
@@ -450,7 +456,7 @@ app.get('/api/admin/users', requireAdmin, async (req, res) => {
     const r = await db.execute('SELECT id, email, name, role, status, created_at FROM cms_users ORDER BY created_at DESC');
     res.json({ success: true, users: r.rows.map((u) => ({ ...u })) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -475,7 +481,7 @@ app.put('/api/admin/users/:id', requireAdmin, async (req, res) => {
     if (role !== undefined) await db.execute({ sql: 'UPDATE cms_users SET role = ? WHERE id = ?', args: [role, id] });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -485,7 +491,7 @@ app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
     await db.execute({ sql: 'DELETE FROM cms_users WHERE id = ?', args: [req.params.id] });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -663,8 +669,7 @@ app.get('/api/data', async (req, res) => {
 
     res.json({ success: true, data, revs, schemas, settings });
   } catch (err) {
-    console.error('[ERROR] GET /api/data:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -681,8 +686,7 @@ app.get('/api/data/:tableName', async (req, res) => {
     }
     res.json({ success: true, data: JSON.parse(result.rows[0].data), rev: result.rows[0].rev });
   } catch (err) {
-    console.error(`[ERROR] GET /api/data/${req.params.tableName}:`, err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -702,8 +706,7 @@ app.put('/api/data/:tableName', requireMember, async (req, res) => {
     if (saved.conflicts.length) return res.status(409).json({ success: false, error: conflictError(saved.conflicts), conflicts: saved.conflicts });
     res.json({ success: true, rev: saved.revs[tableName] });
   } catch (err) {
-    console.error(`[ERROR] PUT /api/data/${req.params.tableName}:`, err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -723,8 +726,7 @@ app.put('/api/data', requireMember, async (req, res) => {
     if (saved.conflicts.length) return res.status(409).json({ success: false, error: conflictError(saved.conflicts), conflicts: saved.conflicts });
     res.json({ success: true, revs: saved.revs });
   } catch (err) {
-    console.error('[ERROR] PUT /api/data (bulk):', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -741,8 +743,7 @@ app.get('/api/schemas', async (req, res) => {
     }
     res.json({ success: true, schemas });
   } catch (err) {
-    console.error('[ERROR] GET /api/schemas:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -764,8 +765,7 @@ app.put('/api/schemas', requireMember, async (req, res) => {
     }
     res.json({ success: true });
   } catch (err) {
-    console.error('[ERROR] PUT /api/schemas:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -780,8 +780,7 @@ app.post('/api/reset', requireAdmin, async (req, res) => {
     await seedDatabase();
     res.json({ success: true, message: 'Database reset to seed data' });
   } catch (err) {
-    console.error('[ERROR] POST /api/reset:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -793,7 +792,7 @@ app.get('/api/settings/:key', async (req, res) => {
     const result = await db.execute('SELECT value FROM cms_settings WHERE `key` = ?', [req.params.key]);
     res.json({ success: true, value: result.rows.length > 0 ? result.rows[0].value : null });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -809,7 +808,7 @@ app.put('/api/settings/:key', requireMember, async (req, res) => {
     );
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -892,8 +891,7 @@ app.post('/api/upload-logo', requireMember, receiveLogo, async (req, res) => {
       slot: slot
     });
   } catch (err) {
-    console.error('[ERROR] POST /api/upload-logo:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -1053,8 +1051,7 @@ app.delete('/api/logo/:slot', requireMember, async (req, res) => {
 
     res.json({ success: true, message: `Logo ${slot} đã được xóa` });
   } catch (err) {
-    console.error('[ERROR] DELETE /api/logo/:slot:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -1073,8 +1070,7 @@ app.get('/api/logo', async (req, res) => {
     
     res.json({ success: true, logos });
   } catch (err) {
-    console.error('[ERROR] GET /api/logo:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -1084,6 +1080,15 @@ app.use((req, res) => {
     return res.status(404).json({ success: false, error: 'Not found' });
   }
   res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+// Errors not handled above (malformed JSON, body over 10 MB, …): a short JSON answer, never a stack trace.
+app.use((err, req, res, next) => {
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) console.error(`[ERROR] ${req.method} ${req.originalUrl}:`, err);
+  if (res.headersSent) return next(err);
+  const message = status === 413 ? 'Dữ liệu gửi lên quá lớn' : status < 500 ? 'Yêu cầu không hợp lệ' : 'Lỗi máy chủ, vui lòng thử lại sau';
+  res.status(status).json({ success: false, error: message });
 });
 
 // ── Start Server ──────────────────────────────────────────
