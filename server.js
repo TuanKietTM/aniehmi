@@ -47,27 +47,39 @@ if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
-// Serve uploaded files statically
-app.use('/uploads', express.static(UPLOADS_DIR));
+// Uploaded files are served from this site's own address, so they must never be able to run as a page:
+// no MIME sniffing, and a sandbox CSP in case one is opened directly (e.g. an old SVG logo).
+const UPLOAD_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+};
+
+// Serve uploaded files statically (legacy logos stored on disk)
+app.use('/uploads', express.static(UPLOADS_DIR, { setHeaders: (res) => res.set(UPLOAD_HEADERS) }));
 
 // ── Multer configuration for file uploads ──────────────────
-// Logos are kept in memory (5MB cap) and persisted in the database (see cms_files)
+// Logos are kept in memory (5MB cap) and persisted in the database (see cms_files).
+// Raster images only: SVG can carry JavaScript. The browser-declared mimetype is not trusted: the real type
+// is read from the file's first bytes (sniffImageType) and that is what gets stored and served.
+const LOGO_TYPES = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' };
+const LOGO_TYPE_ERROR = 'Chỉ chấp nhận file ảnh PNG, JPEG, GIF hoặc WebP';
+function sniffImageType(buf) {
+  const ascii = (from, to) => buf.subarray(from, to).toString('latin1');
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length >= 6 && /^GIF8[79]a$/.test(ascii(0, 6))) return 'image/gif';
+  if (buf.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: 5 * 1024 * 1024 // 5MB limit
   },
   fileFilter: (req, file, cb) => {
-    // Accept only image files
-    const allowedTypes = /jpeg|jpg|png|gif|webp|svg/;
-    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = allowedTypes.test(file.mimetype);
-    
-    if (extname && mimetype) {
-      return cb(null, true);
-    } else {
-      cb(new Error('Chỉ chấp nhận file ảnh (jpeg, jpg, png, gif, webp, svg)'));
-    }
+    const okExt = /\.(png|jpe?g|gif|webp)$/i.test(file.originalname);
+    if (okExt) return cb(null, true);
+    cb(new Error(LOGO_TYPE_ERROR));
   }
 });
 
@@ -763,7 +775,7 @@ app.get('/uploads/logos/:file', async (req, res) => {
     if (!/^[\w-]+\.\w+$/.test(file)) return res.sendStatus(404);
     const r = await db.execute({ sql: 'SELECT content_type, data FROM cms_files WHERE file_name = ?', args: [file] });
     if (r.rows.length === 0) return res.sendStatus(404);
-    res.set({ 'Content-Type': r.rows[0].content_type, 'Cache-Control': 'public, max-age=31536000, immutable' });
+    res.set({ ...UPLOAD_HEADERS, 'Content-Type': r.rows[0].content_type, 'Cache-Control': 'public, max-age=31536000, immutable' });
     res.send(Buffer.from(r.rows[0].data));
   } catch (err) {
     console.error('[ERROR] GET /uploads/logos:', err.message);
@@ -775,21 +787,30 @@ app.get('/uploads/logos/:file', async (req, res) => {
  * POST /api/upload-logo
  * Uploads a logo file to the server and returns its URL
  */
-app.post('/api/upload-logo', requireMember, upload.single('logo'), async (req, res) => {
+function receiveLogo(req, res, next) {
+  upload.single('logo')(req, res, (err) => {
+    if (!err) return next();
+    const tooBig = err.code === 'LIMIT_FILE_SIZE';
+    res.status(tooBig ? 413 : 400).json({ success: false, error: tooBig ? 'Ảnh logo tối đa 5 MB' : LOGO_TYPE_ERROR });
+  });
+}
+
+app.post('/api/upload-logo', requireMember, receiveLogo, async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, error: 'Không có file ảnh được tải lên' });
     }
-    
+    const contentType = sniffImageType(req.file.buffer);
+    if (!contentType) return res.status(400).json({ success: false, error: LOGO_TYPE_ERROR });
+
     // Get slot from request body (1 or 2)
     const slot = req.body.slot || '1';
-    
+
     // Persist the image in the database and build its public URL
-    const ext = path.extname(req.file.originalname).toLowerCase();
-    const filename = `logo-${uuidv4()}${ext}`;
+    const filename = `logo-${uuidv4()}${LOGO_TYPES[contentType]}`;
     await db.execute({
       sql: 'REPLACE INTO cms_files (file_name, content_type, data) VALUES (?, ?, ?)',
-      args: [filename, req.file.mimetype, req.file.buffer]
+      args: [filename, contentType, req.file.buffer]
     });
     req.file.filename = filename;
     const logoUrl = `/uploads/logos/${filename}`;

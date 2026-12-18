@@ -3098,11 +3098,11 @@ const HEADER_LOGO_KEY_1 = 'anie_header_right_logo_1';
 const HEADER_LOGO_KEY_2 = 'anie_header_right_logo_2';
 const API_BASE_URL = window.location.origin;
 
-function showLogoFeedback(msg) {
+function showLogoFeedback(msg, ok = true) {
   const banner = document.getElementById('logoFeedbackBanner');
   if (!banner) return;
   banner.textContent = msg;
-  banner.classList.remove('hidden');
+  banner.className = `px-3 py-1.5 rounded-lg border font-bold text-xs ${ok ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}`;
   setTimeout(() => banner.classList.add('hidden'), 3500);
 }
 
@@ -3199,11 +3199,17 @@ async function uploadHeaderLogo(fileInput, slot) {
     });
 
     const contentType = response.headers.get('content-type') || '';
-    if (!response.ok || !contentType.includes('application/json')) {
+    if (!contentType.includes('application/json')) {
       throw new Error('Upload API returned non-JSON response');
     }
 
     const result = await response.json();
+    if (response.status === 400 || response.status === 413) { // file refused by the server (type / size): say why
+      fileInput.value = '';
+      showLogoFeedback(result.error || 'Không tải lên được logo', false);
+      return;
+    }
+    if (!response.ok) throw new Error('HTTP ' + response.status);
 
     if (result.success) {
       const settingKey = slot === 1 ? 'logo1_url' : 'logo2_url';
