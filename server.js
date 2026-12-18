@@ -22,6 +22,11 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // ── Middleware ─────────────────────────────────────────────
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
+  next();
+});
 app.use(cors());
 app.use(express.json({ limit: '10mb' })); // large for base64 images
 
@@ -35,7 +40,7 @@ const PAGE_FILES = { '/': 'index.html', '/index.html': 'index.html', '/cms': 'cm
 const ASSET_FILES = ['app.js', 'style.css'];
 for (const [route, file] of Object.entries(PAGE_FILES)) {
   app.get(route, (req, res) => {
-    if (file === 'cms.html') res.set('X-Robots-Tag', 'noindex, nofollow');
+    if (file === 'cms.html') res.set({ 'X-Robots-Tag': 'noindex, nofollow', 'X-Frame-Options': 'DENY' }); // CMS never in a frame
     res.sendFile(path.join(__dirname, file));
   });
 }
