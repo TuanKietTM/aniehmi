@@ -31,6 +31,26 @@ function setAuthToken(t) { try { t ? localStorage.setItem(AUTH_TOKEN_KEY, t) : l
 function getLang() { return window.ANIE_PAGE === 'cms' || window.ANIE_SITE_LANG === 'vi' ? 'vi' : 'en'; }
 function tr(en, vi) { return getLang() === 'vi' ? vi : en; }
 
+// ==========================================
+// SAFE HTML: every value that comes from the database (records, column labels, options, captions, URLs…)
+// goes through escapeHtml() before it is put into innerHTML, so text can never turn into markup or scripts.
+// ==========================================
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+function escapeHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => HTML_ESCAPES[c]);
+}
+// For href: keeps web, e-mail and phone links and relative paths; anything else (javascript:, data:, …) becomes '#'.
+// Use as escapeHtml(safeHref(url)).
+function safeHref(url) {
+  const s = String(url ?? '').trim();
+  const scheme = s.replace(/[\u0000- \u007F]/g, '').match(/^([a-z][a-z0-9+.-]*):/i);
+  return !scheme || /^(https?|mailto|tel)$/i.test(scheme[1]) ? s : '#';
+}
+// <img> with a fallback picture: the fallback URL is read from data-fallback (never pasted into the JS of onerror).
+function imgFallbackAttrs(fallbackUrl) {
+  return `data-fallback="${escapeHtml(fallbackUrl)}" onerror="this.onerror=null;this.src=this.dataset.fallback"`;
+}
+
 // English labels for the default columns (column labels stored in the CMS are Vietnamese).
 const FIELD_LABELS_EN = {
   people: {
@@ -881,14 +901,14 @@ function renderVideoPlayerHTML(videoUrl, extraClasses = 'w-full aspect-video rou
   if (/\.m3u8(\?|#|$)/i.test(resolvedSrc)) {
     return `
       <div class="${extraClasses} flex items-center justify-center" onclick="event.stopPropagation()">
-        <video data-hls-src="${resolvedSrc}" controls preload="metadata" playsinline class="w-full h-full object-contain bg-black"></video>
+        <video data-hls-src="${escapeHtml(resolvedSrc)}" controls preload="metadata" playsinline class="w-full h-full object-contain bg-black"></video>
       </div>
     `;
   }
 
   return `
     <div class="${extraClasses} flex items-center justify-center" onclick="event.stopPropagation()">
-      <video src="${resolvedSrc}" controls preload="metadata" playsinline class="w-full h-full object-contain bg-black"></video>
+      <video src="${escapeHtml(resolvedSrc)}" controls preload="metadata" playsinline class="w-full h-full object-contain bg-black"></video>
     </div>
   `;
 }
@@ -919,7 +939,7 @@ function renderInlineExtraVideosOnCard(record) {
     <div class="mt-3 pt-2.5 border-t border-slate-200/80 space-y-1.5" onclick="event.stopPropagation()">
       <div class="flex items-center justify-between text-[11px]">
         <span class="font-bold text-rose-700 flex items-center gap-1">
-          <span>🎬 ${firstVid.caption || 'Video Demo'}</span>
+          <span>🎬 ${escapeHtml(firstVid.caption || 'Video Demo')}</span>
         </span>
         ${extraVideos.length > 1 ? `<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 font-semibold text-[10px]">+${extraVideos.length - 1} video khác</span>` : ''}
       </div>
@@ -937,7 +957,7 @@ function splitMultiValue(val) {
 
 const TAG_CHIP_CLASS = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-800 border border-teal-200';
 function renderTagChips(val, cls = TAG_CHIP_CLASS) {
-  return splitMultiValue(val).map(t => `<span class="${cls}">${t}</span>`).join('');
+  return splitMultiValue(val).map(t => `<span class="${cls}">${escapeHtml(t)}</span>`).join('');
 }
 
 function hasOptionList(type) {
@@ -959,12 +979,13 @@ function renderCustomFieldsHTML(tableName, record, coreFieldNames) {
     <div class="mt-2.5 pt-2 border-t border-dashed border-slate-200 space-y-1.5 text-xs">
       ${customCols.map(col => {
         const val = record[col.name];
+        const label = escapeHtml(fieldLabel(tableName, col));
         if (col.type === 'image') {
           return `
             <div>
-              <span class="font-bold text-slate-700 block mb-1">${fieldLabel(tableName, col)}:</span>
+              <span class="font-bold text-slate-700 block mb-1">${label}:</span>
               <div class="inline-flex rounded-lg border border-slate-200 bg-white overflow-hidden shadow-sm">
-                <img src="${val}" alt="${fieldLabel(tableName, col)}" class="w-auto h-auto max-w-[220px] max-h-32 object-contain block" onerror="this.src='https://placehold.co/200x140/e2e8f0/475569?text=No+Image'" />
+                <img src="${escapeHtml(val)}" alt="${label}" class="w-auto h-auto max-w-[220px] max-h-32 object-contain block" onerror="this.src='https://placehold.co/200x140/e2e8f0/475569?text=No+Image'" />
               </div>
             </div>
           `;
@@ -972,15 +993,15 @@ function renderCustomFieldsHTML(tableName, record, coreFieldNames) {
         if (col.type === 'video') {
           return `
             <div class="space-y-1" onclick="event.stopPropagation()">
-              <span class="font-bold text-rose-800 block">🎬 ${fieldLabel(tableName, col)}:</span>
+              <span class="font-bold text-rose-800 block">🎬 ${label}:</span>
               ${renderVideoPlayerHTML(val)}
             </div>
           `;
         }
         if (col.type === 'url') {
-          return `<div><strong class="text-slate-800">${fieldLabel(tableName, col)}:</strong> <a href="${val}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="text-indigo-700 underline break-all">${val}</a></div>`;
+          return `<div><strong class="text-slate-800">${label}:</strong> <a href="${escapeHtml(safeHref(val))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="text-indigo-700 underline break-all">${escapeHtml(val)}</a></div>`;
         }
-        return `<div><strong class="text-slate-800">${fieldLabel(tableName, col)}:</strong> <span class="text-slate-600">${val}</span></div>`;
+        return `<div><strong class="text-slate-800">${label}:</strong> <span class="text-slate-600">${escapeHtml(val)}</span></div>`;
       }).join('')}
     </div>
   `;
@@ -1068,7 +1089,7 @@ function renderContactInfoForm(force = false) {
   form.innerHTML = CONTACT_FIELDS.map(f => `
     <label class="flex flex-col gap-1">
       <span class="font-semibold text-slate-700">${f.label}</span>
-      <input name="${f.key}" type="${f.key === 'email' ? 'email' : (f.key.endsWith('_url') ? 'url' : 'text')}" value="${(info[f.key] || '').replace(/"/g, '&quot;')}"
+      <input name="${f.key}" type="${f.key === 'email' ? 'email' : (f.key.endsWith('_url') ? 'url' : 'text')}" value="${escapeHtml(info[f.key] || '')}"
              placeholder="${f.placeholder}" class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-[12px]" />
     </label>
   `).join('');
@@ -1167,7 +1188,7 @@ function renderPublications() {
         ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
         : 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100 hover:border-teal-300';
       return `<button type="button" data-domain="${escapeAttr(key)}" onclick="setPubDomainFilter(this.dataset.domain)" aria-pressed="${active}"
-        class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${cls}"><span class="${key === 'ALL' ? '' : 'notranslate'}" ${key === 'ALL' ? '' : 'translate="no"'}>${escapeAttr(label)}</span><span class="ml-1.5 ${active ? 'text-teal-100' : 'text-teal-600/70'} font-semibold">${count}</span></button>`;
+        class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${cls}"><span class="${key === 'ALL' ? '' : 'notranslate'}" ${key === 'ALL' ? '' : 'translate="no"'}>${escapeHtml(label)}</span><span class="ml-1.5 ${active ? 'text-teal-100' : 'text-teal-600/70'} font-semibold">${count}</span></button>`;
     };
     // Most publications first; ties alphabetically.
     const sorted = [...domainCounts.entries()].sort((a, b) => b[1].count - a[1].count || a[1].label.localeCompare(b[1].label));
@@ -1204,13 +1225,13 @@ function renderPublications() {
       <div class="space-y-1.5 flex-1">
         <!-- Bibliographic data is shown exactly as entered: never machine-translated -->
         <div class="notranslate flex flex-wrap items-center gap-2" translate="no">
-          ${splitMultiValue(pub[typeKey]).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${t}</span>`).join('')}
+          ${splitMultiValue(pub[typeKey]).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${escapeHtml(t)}</span>`).join('')}
           ${renderTagChips(pub.domain)}
-          <span class="text-xs text-slate-400">• ${pub.year || ''}</span>
+          <span class="text-xs text-slate-400">• ${escapeHtml(pub.year || '')}</span>
         </div>
-        <h4 class="notranslate font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm sm:text-base transition" translate="no">${pub.title || ''}</h4>
-        ${pub.venue ? `<div class="notranslate text-xs font-semibold italic text-slate-700" translate="no">${pub.venue}</div>` : ''}
-        <div class="notranslate text-xs text-slate-500" translate="no">${pub.authors || 'ANIE Research Group'}</div>
+        <h4 class="notranslate font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm sm:text-base transition" translate="no">${escapeHtml(pub.title || '')}</h4>
+        ${pub.venue ? `<div class="notranslate text-xs font-semibold italic text-slate-700" translate="no">${escapeHtml(pub.venue)}</div>` : ''}
+        <div class="notranslate text-xs text-slate-500" translate="no">${escapeHtml(pub.authors || 'ANIE Research Group')}</div>
         ${renderCustomFieldsHTML('publications', pub, coreFields)}
         ${renderInlineExtraVideosOnCard(pub)}
       </div>
@@ -1250,7 +1271,7 @@ function renderProjects() {
       .some(v => v && String(v).toLowerCase().includes(query)));
 
   container.innerHTML = list.map(({ prod, rowIndex }) => {
-    const name = prod.name || tr('ANIE project', 'Dự án ANIE');
+    const name = String(prod.name || tr('ANIE project', 'Dự án ANIE'));
     const fallback = `https://placehold.co/640x360/1e3d54/ffffff?text=${encodeURIComponent(name.split(' ').slice(0, 3).join(' '))}`;
     const thumb = prod.thumbnail_url && prod.thumbnail_url.trim() !== '' ? prod.thumbnail_url : fallback;
     const pct = getProjectProgress(prod);
@@ -1259,15 +1280,15 @@ function renderProjects() {
     <button type="button" onclick="openRecordPage('demos_products', ${rowIndex})"
       class="group text-left rounded-2xl bg-white border border-slate-200/80 overflow-hidden flex flex-col hover:border-[#1e3d54]/40 hover:shadow-lg hover:-translate-y-1 transition duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
       <div class="relative w-full aspect-video bg-slate-100 overflow-hidden">
-        <img src="${thumb}" alt="${name}" loading="lazy"
+        <img src="${escapeHtml(thumb)}" alt="${escapeHtml(name)}" loading="lazy"
              class="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500"
-             onerror="this.src='${fallback}'" />
-        ${prod.project_status ? `<span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[11px] font-bold shadow-sm ${statusStyle}">${projectStatusLabel(prod.project_status)}</span>` : ''}
+             ${imgFallbackAttrs(fallback)} />
+        ${prod.project_status ? `<span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[11px] font-bold shadow-sm ${statusStyle}">${escapeHtml(projectStatusLabel(prod.project_status))}</span>` : ''}
       </div>
       <div class="p-5 sm:p-6 flex flex-col flex-1">
-        <h3 class="font-extrabold text-slate-900 text-sm sm:text-[15px] leading-snug group-hover:text-[#1e3d54] transition">${name}</h3>
-        ${prod.target_condition ? `<p class="mt-1 text-xs font-semibold text-teal-700">${prod.target_condition}</p>` : ''}
-        ${prod.description ? `<p class="mt-3 text-xs text-slate-600 leading-relaxed line-clamp-2">${prod.description}</p>` : ''}
+        <h3 class="font-extrabold text-slate-900 text-sm sm:text-[15px] leading-snug group-hover:text-[#1e3d54] transition">${escapeHtml(name)}</h3>
+        ${prod.target_condition ? `<p class="mt-1 text-xs font-semibold text-teal-700">${escapeHtml(prod.target_condition)}</p>` : ''}
+        ${prod.description ? `<p class="mt-3 text-xs text-slate-600 leading-relaxed line-clamp-2">${escapeHtml(prod.description)}</p>` : ''}
         <div class="mt-auto pt-4 space-y-3">
           ${pct === null ? '' : `
           <div class="space-y-1.5">
@@ -1310,13 +1331,13 @@ function renderPeople() {
           return `
           <a href="${personPath(rowIndex)}" onclick="openRecordPage('people', ${rowIndex}); return false;"
             class="group flex items-center gap-4 rounded-xl p-2 -m-2 hover:bg-slate-50 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
-            <img src="${escapeAttr(src)}" alt="${escapeAttr(displayName)}" loading="lazy"
-                 class="w-24 aspect-[5/6] rounded-md object-cover object-top bg-slate-100 shrink-0" onerror="this.src='${fallback}'" />
+            <img src="${escapeHtml(src)}" alt="${escapeHtml(displayName)}" loading="lazy"
+                 class="w-24 aspect-[5/6] rounded-md object-cover object-top bg-slate-100 shrink-0" ${imgFallbackAttrs(fallback)} />
             <div class="min-w-0">
-              <h4 class="font-extrabold text-slate-900 text-[15px] leading-snug group-hover:text-teal-700 transition">${displayName}</h4>
-              ${person.title ? `<p class="mt-0.5 text-xs text-slate-500 line-clamp-1">${person.title}</p>` : ''}
+              <h4 class="font-extrabold text-slate-900 text-[15px] leading-snug group-hover:text-teal-700 transition">${escapeHtml(displayName)}</h4>
+              ${person.title ? `<p class="mt-0.5 text-xs text-slate-500 line-clamp-1">${escapeHtml(person.title)}</p>` : ''}
               ${focus.length ? `<ul class="mt-2 space-y-1">${focus.map(f => `
-                <li class="flex items-start gap-1.5 text-xs text-slate-700"><span class="mt-[5px] w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0"></span><span>${f}</span></li>`).join('')}
+                <li class="flex items-start gap-1.5 text-xs text-slate-700"><span class="mt-[5px] w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0"></span><span>${escapeHtml(f)}</span></li>`).join('')}
               </ul>` : ''}
             </div>
           </a>`;
@@ -1333,7 +1354,7 @@ const PEOPLE_ROLE_VI = {
 function peopleRoleLabel(role) { return getLang() === 'vi' && PEOPLE_ROLE_VI[role] ? PEOPLE_ROLE_VI[role] : role; }
 
 function personPhoto(person) {
-  const name = person.name || 'ANIE';
+  const name = String(person.name || 'ANIE');
   const initials = name.split(' ').filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase();
   const fallback = `https://placehold.co/300x360/1e3d54/ffffff?text=${encodeURIComponent(initials || 'ANIE')}`;
   return { src: person.avatar_url && String(person.avatar_url).trim() ? person.avatar_url : fallback, fallback };
@@ -1376,16 +1397,17 @@ function recordFromPath(pathname) {
 
 // Small building blocks shared by the detail pages
 const pageHasText = v => v !== undefined && v !== null && String(v).trim() !== '';
-const pageSection = (title, body) => body ? `<div><h3 class="text-sm font-extrabold text-slate-900 mb-2">${title}</h3>${body}</div>` : '';
-const pagePara = v => `<p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">${v}</p>`;
+// pageSection(title, bodyHtml): `title` is plain text (escaped here), `bodyHtml` is already-safe HTML.
+const pageSection = (title, body) => body ? `<div><h3 class="text-sm font-extrabold text-slate-900 mb-2">${escapeHtml(title)}</h3>${body}</div>` : '';
+const pagePara = v => `<p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(v)}</p>`;
 const pageBullets = items => items.length ? `<ul class="space-y-1">${items.map(f => `
-  <li class="flex items-start gap-2 text-sm text-slate-700"><span class="mt-[7px] w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0"></span><span>${f}</span></li>`).join('')}</ul>` : '';
+  <li class="flex items-start gap-2 text-sm text-slate-700"><span class="mt-[7px] w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0"></span><span>${escapeHtml(f)}</span></li>`).join('')}</ul>` : '';
 
 function pageFieldValue(col, val) {
-  if (col.type === 'image') return `<img src="${escapeAttr(val)}" alt="" class="max-w-xs rounded-lg border border-slate-200" />`;
+  if (col.type === 'image') return `<img src="${escapeHtml(val)}" alt="" class="max-w-xs rounded-lg border border-slate-200" />`;
   if (col.type === 'video') return renderVideoPlayerHTML(val);
   if (col.type === 'tags' || col.type === 'multiselect') return `<div class="flex flex-wrap gap-1.5">${renderTagChips(val)}</div>`;
-  if (col.type === 'url') return `<a href="${escapeAttr(val)}" target="_blank" rel="noopener" class="text-sm text-teal-700 font-semibold underline break-all">${val}</a>`;
+  if (col.type === 'url') return `<a href="${escapeHtml(safeHref(val))}" target="_blank" rel="noopener" class="text-sm text-teal-700 font-semibold underline break-all">${escapeHtml(val)}</a>`;
   return pagePara(val);
 }
 
@@ -1402,17 +1424,17 @@ function pageMediaSections(record) {
   const videos = Array.isArray(record.extra_videos) ? record.extra_videos : [];
   return [
     pageSection(tr('Related links', 'Các đường dẫn liên quan'), links.length ? `<ul class="space-y-1">${links.map(l => `
-      <li class="flex items-start gap-2 text-sm"><i data-lucide="link" class="w-3.5 h-3.5 mt-1 text-slate-400 shrink-0"></i><a href="${escapeAttr(l.url)}" target="_blank" rel="noopener" class="text-teal-700 font-semibold hover:underline break-all">${l.label || l.url}</a></li>`).join('')}</ul>` : ''),
+      <li class="flex items-start gap-2 text-sm"><i data-lucide="link" class="w-3.5 h-3.5 mt-1 text-slate-400 shrink-0"></i><a href="${escapeHtml(safeHref(l.url))}" target="_blank" rel="noopener" class="text-teal-700 font-semibold hover:underline break-all">${escapeHtml(l.label || l.url)}</a></li>`).join('')}</ul>` : ''),
     pageSection(tr('Images', 'Hình ảnh'), images.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-3">${images.map((img, i) => `
       <figure class="space-y-1.5">
         <button type="button" onclick="openImageLightbox(${i})" title="${tr('View full image', 'Xem ảnh đầy đủ')}"
           class="w-full aspect-[4/3] flex items-center justify-center p-1.5 rounded-lg bg-slate-50 border border-slate-200 hover:border-teal-400 transition">
-          <img src="${escapeAttr(img.url)}" alt="${escapeAttr(img.caption || '')}" loading="lazy" class="max-w-full max-h-full rounded" />
+          <img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.caption || '')}" loading="lazy" class="max-w-full max-h-full rounded" />
         </button>
-        ${img.caption ? `<figcaption class="text-xs text-slate-600 leading-relaxed line-clamp-3" title="${escapeAttr(img.caption)}">${img.caption}</figcaption>` : ''}
+        ${img.caption ? `<figcaption class="text-xs text-slate-600 leading-relaxed line-clamp-3" title="${escapeHtml(img.caption)}">${escapeHtml(img.caption)}</figcaption>` : ''}
       </figure>`).join('')}</div>` : ''),
     pageSection(tr('Videos', 'Video'), videos.length ? `<div class="space-y-5">${videos.map(v => `
-      <div>${renderVideoPlayerHTML(v.url)}${v.caption ? `<p class="mt-1.5 text-xs text-slate-600">${v.caption}</p>` : ''}</div>`).join('')}</div>` : '')
+      <div>${renderVideoPlayerHTML(v.url)}${v.caption ? `<p class="mt-1.5 text-xs text-slate-600">${escapeHtml(v.caption)}</p>` : ''}</div>`).join('')}</div>` : '')
   ].join('');
 }
 
@@ -1425,17 +1447,17 @@ function buildPersonPage(person) {
   return { title: displayName, html: `
     <div class="grid grid-cols-1 md:grid-cols-[240px,1fr] gap-8 md:gap-12">
       <aside class="space-y-4">
-        <img src="${escapeAttr(src)}" alt="${escapeAttr(displayName)}" class="w-full max-w-[240px] aspect-[5/6] object-cover object-top rounded-md bg-slate-100" onerror="this.src='${fallback}'" />
-        ${person.role_category ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-800 border border-teal-200">${peopleRoleLabel(person.role_category)}</span>` : ''}
-        ${pageHasText(person.title) ? `<p class="text-sm text-slate-600 leading-relaxed">${person.title}</p>` : ''}
-        ${pageHasText(person.email) ? `<a href="mailto:${escapeAttr(person.email)}" class="flex items-center gap-2 text-sm font-semibold text-[#1e3d54] hover:text-teal-700"><i data-lucide="mail" class="w-4 h-4 shrink-0"></i><span class="min-w-0 [overflow-wrap:anywhere]">${person.email}</span></a>` : ''}
+        <img src="${escapeHtml(src)}" alt="${escapeHtml(displayName)}" class="w-full max-w-[240px] aspect-[5/6] object-cover object-top rounded-md bg-slate-100" ${imgFallbackAttrs(fallback)} />
+        ${person.role_category ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-teal-800 border border-teal-200">${escapeHtml(peopleRoleLabel(person.role_category))}</span>` : ''}
+        ${pageHasText(person.title) ? `<p class="text-sm text-slate-600 leading-relaxed">${escapeHtml(person.title)}</p>` : ''}
+        ${pageHasText(person.email) ? `<a href="mailto:${escapeHtml(person.email)}" class="flex items-center gap-2 text-sm font-semibold text-[#1e3d54] hover:text-teal-700"><i data-lucide="mail" class="w-4 h-4 shrink-0"></i><span class="min-w-0 [overflow-wrap:anywhere]">${escapeHtml(person.email)}</span></a>` : ''}
       </aside>
       <div class="space-y-7 min-w-0">
         <div>
-          <h1 class="text-3xl sm:text-4xl font-extrabold text-[#1e3d54] leading-tight">${displayName}</h1>
-          ${pageHasText(person.academic_rank) ? `<p class="mt-2 text-sm font-semibold text-slate-500">${person.academic_rank}</p>` : ''}
+          <h1 class="text-3xl sm:text-4xl font-extrabold text-[#1e3d54] leading-tight">${escapeHtml(displayName)}</h1>
+          ${pageHasText(person.academic_rank) ? `<p class="mt-2 text-sm font-semibold text-slate-500">${escapeHtml(person.academic_rank)}</p>` : ''}
         </div>
-        ${pageHasText(person.bio) ? `<p class="text-[15px] text-slate-800 leading-relaxed whitespace-pre-line">${person.bio}</p>` : ''}
+        ${pageHasText(person.bio) ? `<p class="text-[15px] text-slate-800 leading-relaxed whitespace-pre-line">${escapeHtml(person.bio)}</p>` : ''}
         ${pageSection(tr('Research focus', 'Hướng nghiên cứu'), pageBullets(splitMultiValue(person.research_focus)))}
         ${pageSection(tr('About', 'Giới thiệu'), about ? pagePara(about) : '')}
         ${extra.map(f => pageSection(f.label, f.html)).join('')}
@@ -1455,16 +1477,16 @@ function buildPublicationPage(pub) {
     <article class="max-w-3xl space-y-7">
       <header class="notranslate space-y-3" translate="no">
         <div class="flex flex-wrap items-center gap-2">
-          ${splitMultiValue(pub[typeKey]).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${t}</span>`).join('')}
-          ${pageHasText(pub.year) ? `<span class="text-sm font-semibold text-slate-500">${pub.year}</span>` : ''}
+          ${splitMultiValue(pub[typeKey]).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${escapeHtml(t)}</span>`).join('')}
+          ${pageHasText(pub.year) ? `<span class="text-sm font-semibold text-slate-500">${escapeHtml(pub.year)}</span>` : ''}
         </div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-[#1e3d54] leading-tight">${title}</h1>
-        ${pageHasText(pub.authors) ? `<p class="text-[15px] text-slate-800">${pub.authors}</p>` : ''}
-        ${pageHasText(pub.venue) ? `<p class="text-sm italic font-semibold text-slate-600">${pub.venue}</p>` : ''}
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-[#1e3d54] leading-tight">${escapeHtml(title)}</h1>
+        ${pageHasText(pub.authors) ? `<p class="text-[15px] text-slate-800">${escapeHtml(pub.authors)}</p>` : ''}
+        ${pageHasText(pub.venue) ? `<p class="text-sm italic font-semibold text-slate-600">${escapeHtml(pub.venue)}</p>` : ''}
         ${pageHasText(pub.domain) ? `<div class="flex flex-wrap gap-1.5 pt-1">${renderTagChips(pub.domain)}</div>` : ''}
       </header>
       <div class="border-t border-slate-200"></div>
-      ${pageSection(tr('Abstract', 'Tóm tắt (Abstract)'), pageHasText(abstract) ? `<p class="text-[15px] text-slate-800 leading-relaxed whitespace-pre-line">${abstract}</p>` : '')}
+      ${pageSection(tr('Abstract', 'Tóm tắt (Abstract)'), pageHasText(abstract) ? `<p class="text-[15px] text-slate-800 leading-relaxed whitespace-pre-line">${escapeHtml(abstract)}</p>` : '')}
       ${extra.map(f => pageSection(f.label, f.html)).join('')}
       ${pageMediaSections(pub)}
     </article>` };
@@ -1482,10 +1504,10 @@ function buildProjectPage(prod) {
     <article class="max-w-4xl space-y-8">
       <header class="space-y-3">
         <div class="flex flex-wrap items-center gap-2">
-          ${prod.project_status ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${statusStyle}">${projectStatusLabel(prod.project_status)}</span>` : ''}
-          ${pageHasText(prod.target_condition) ? `<span class="text-sm font-semibold text-teal-700">${prod.target_condition}</span>` : ''}
+          ${prod.project_status ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${statusStyle}">${escapeHtml(projectStatusLabel(prod.project_status))}</span>` : ''}
+          ${pageHasText(prod.target_condition) ? `<span class="text-sm font-semibold text-teal-700">${escapeHtml(prod.target_condition)}</span>` : ''}
         </div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-[#1e3d54] leading-tight">${name}</h1>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-[#1e3d54] leading-tight">${escapeHtml(name)}</h1>
         ${pct === null ? '' : `
         <div class="max-w-md space-y-1.5">
           <div class="flex items-center justify-between text-xs font-semibold"><span class="text-slate-500">${tr('Progress', 'Tiến độ')}</span><span class="text-[#1e3d54]">${pct}%</span></div>
@@ -1493,14 +1515,14 @@ function buildProjectPage(prod) {
         </div>`}
       </header>
       ${pageHasText(prod.video_url) ? `<div>${renderVideoPlayerHTML(prod.video_url)}</div>`
-        : pageHasText(prod.thumbnail_url) ? `<img src="${escapeAttr(prod.thumbnail_url)}" alt="${escapeAttr(name)}" class="block max-w-full max-h-[460px] w-auto h-auto rounded-xl" onerror="this.remove()" />` : ''}
-      ${pageSection(tr('Project description', 'Mô tả dự án'), pageHasText(description) ? `<p class="text-[15px] text-slate-800 leading-relaxed whitespace-pre-line">${description}</p>` : '')}
+        : pageHasText(prod.thumbnail_url) ? `<img src="${escapeHtml(prod.thumbnail_url)}" alt="${escapeHtml(name)}" class="block max-w-full max-h-[460px] w-auto h-auto rounded-xl" onerror="this.remove()" />` : ''}
+      ${pageSection(tr('Project description', 'Mô tả dự án'), pageHasText(description) ? `<p class="text-[15px] text-slate-800 leading-relaxed whitespace-pre-line">${escapeHtml(description)}</p>` : '')}
       ${pageSection(tr('Results', 'Kết quả'), pageHasText(prod.results) ? pagePara(prod.results) : '')}
       ${facts.length ? `
       <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-4 border-t border-slate-200 pt-6">
-        ${facts.map(f => `<div class="min-w-0"><dt class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">${f.label}</dt><dd>${f.html}</dd></div>`).join('')}
+        ${facts.map(f => `<div class="min-w-0"><dt class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">${escapeHtml(f.label)}</dt><dd>${f.html}</dd></div>`).join('')}
       </dl>` : ''}
-      ${pageHasText(prod.video_url) && pageHasText(prod.thumbnail_url) ? pageSection(tr('Cover image', 'Ảnh minh họa'), `<img src="${escapeAttr(prod.thumbnail_url)}" alt="" class="max-w-sm rounded-lg border border-slate-200" />`) : ''}
+      ${pageHasText(prod.video_url) && pageHasText(prod.thumbnail_url) ? pageSection(tr('Cover image', 'Ảnh minh họa'), `<img src="${escapeHtml(prod.thumbnail_url)}" alt="" class="max-w-sm rounded-lg border border-slate-200" />`) : ''}
       ${pageMediaSections(prod)}
     </article>` };
 }
@@ -1550,12 +1572,12 @@ function renderCollaboration() {
       class="emog-card cursor-pointer group rounded-2xl border border-slate-200/90 bg-white p-5 flex items-start justify-between gap-3 hover:border-[#1e3d54]">
       <div class="space-y-1.5 flex-1">
         <div class="flex items-center justify-between gap-2">
-          <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-[11px] font-bold border border-indigo-200">${item.date_or_spec || ''}</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-[11px] font-bold border border-indigo-200">${escapeHtml(item.date_or_spec || '')}</span>
           <span class="text-[11px] font-bold text-[#1e3d54] group-hover:underline">${tr('Details', 'Chi tiết')} ${mediaCount > 0 ? `(+${mediaCount})` : ''} ➔</span>
         </div>
-        <h4 class="font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm pt-0.5 transition">${item.title || ''}</h4>
-        <p class="text-xs font-semibold text-teal-700">${item.summary || ''}</p>
-        <p class="text-xs text-slate-600 line-clamp-2">${item.content || ''}</p>
+        <h4 class="font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm pt-0.5 transition">${escapeHtml(item.title || '')}</h4>
+        <p class="text-xs font-semibold text-teal-700">${escapeHtml(item.summary || '')}</p>
+        <p class="text-xs text-slate-600 line-clamp-2">${escapeHtml(item.content || '')}</p>
         ${renderCustomFieldsHTML('news_collaboration', item, coreFields)}
         ${renderInlineExtraVideosOnCard(item)}
       </div>
@@ -1730,7 +1752,7 @@ function renderCMSTable() {
   thead.innerHTML = `
     <tr>
       <th class="p-3 border-r border-slate-200 w-16 text-center" title="Kéo thả (hoặc dùng mũi tên) để đổi thứ tự hiển thị ngoài trang công khai">Thứ tự</th>
-      ${schema.map(c => `<th class="p-3 border-r border-slate-200">${c.label} <span class="text-[10px] font-mono text-indigo-700 block">(${c.name})</span></th>`).join('')}
+      ${schema.map(c => `<th class="p-3 border-r border-slate-200">${escapeHtml(c.label)} <span class="text-[10px] font-mono text-indigo-700 block">(${escapeHtml(c.name)})</span></th>`).join('')}
       <th class="p-3 text-right">Thao tác</th>
     </tr>
   `;
@@ -1755,7 +1777,7 @@ function renderCMSTable() {
         if (c.type === 'image') {
           return `<td class="p-3 border-r border-slate-100">
             <div class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white overflow-hidden">
-              <img src="${val || 'https://placehold.co/80x80/e2e8f0/475569?text=IMG'}" class="w-auto h-auto max-w-[64px] max-h-[52px] object-contain block" />
+              <img src="${escapeHtml(val || 'https://placehold.co/80x80/e2e8f0/475569?text=IMG')}" class="w-auto h-auto max-w-[64px] max-h-[52px] object-contain block" />
             </div>
           </td>`;
         }
@@ -1764,7 +1786,7 @@ function renderCMSTable() {
             ${val ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 font-semibold text-[11px]">🎬 Đã gắn video</span>` : `<span class="text-slate-400">—</span>`}
           </td>`;
         }
-        return `<td class="p-3 border-r border-slate-100 max-w-xs truncate" title="${String(val).replace(/"/g, '&quot;')}">${val}</td>`;
+        return `<td class="p-3 border-r border-slate-100 max-w-xs truncate" title="${escapeHtml(val)}">${escapeHtml(val)}</td>`;
       }).join('')}
       <td class="p-3 text-right whitespace-nowrap space-x-1">
         <button onclick="openItemDetailModal('${currentCMSTable}', ${idx})" class="px-2.5 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-semibold">Ảnh / Video / Link</button>
@@ -1893,7 +1915,7 @@ function startEditSchemaField(colName) {
 
   document.getElementById('schemaFormHeading').innerHTML = `
     <i data-lucide="sliders" class="w-4 h-4 text-amber-600"></i>
-    <span class="text-amber-900">Đang chỉnh sửa trường [${col.name}]</span>
+    <span class="text-amber-900">Đang chỉnh sửa trường [${escapeHtml(col.name)}]</span>
   `;
   document.getElementById('btnSubmitSchemaColText').textContent = `Lưu cập nhật [${col.name}]`;
   document.getElementById('btnSubmitSchemaCol').className = 'px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold flex items-center gap-1.5 shadow-sm';
@@ -1934,20 +1956,20 @@ function renderSchemaFieldsList() {
     const isSelect = hasOptionList(col.type) && Array.isArray(col.options);
     return `
     <tr class="hover:bg-slate-50 ${editingSchemaColKey === col.name ? 'bg-amber-50/70' : ''}">
-      <td class="p-2.5 font-mono font-bold text-indigo-900 align-top">${col.name}</td>
+      <td class="p-2.5 font-mono font-bold text-indigo-900 align-top">${escapeHtml(col.name)}</td>
       <td class="p-2.5 align-top">
-        <div class="text-slate-800 font-semibold">${col.label}</div>
-        ${isSelect ? `<div class="flex flex-wrap gap-1 mt-1.5">${col.options.map(opt => `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 text-[10px] font-semibold">${opt}</span>`).join('')}</div>` : ''}
+        <div class="text-slate-800 font-semibold">${escapeHtml(col.label)}</div>
+        ${isSelect ? `<div class="flex flex-wrap gap-1 mt-1.5">${col.options.map(opt => `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 text-[10px] font-semibold">${escapeHtml(opt)}</span>`).join('')}</div>` : ''}
       </td>
       <td class="p-2.5 align-top whitespace-nowrap">
-        <span class="px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 font-mono text-[11px] font-bold uppercase">${col.type}</span>
+        <span class="px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 font-mono text-[11px] font-bold uppercase">${escapeHtml(col.type)}</span>
       </td>
       <td class="p-2.5 text-right align-top whitespace-nowrap">
         <div class="inline-flex items-center justify-end gap-1.5">
-          <button type="button" onclick="startEditSchemaField('${col.name}')" class="px-2.5 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-semibold">
+          <button type="button" data-col="${escapeHtml(col.name)}" onclick="startEditSchemaField(this.dataset.col)" class="px-2.5 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-semibold">
             ${isSelect ? 'Sửa tùy chọn / Nhãn' : 'Sửa trường'}
           </button>
-          <button type="button" onclick="removeSchemaField('${col.name}')" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold">
+          <button type="button" data-col="${escapeHtml(col.name)}" onclick="removeSchemaField(this.dataset.col)" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold">
             Xóa trường
           </button>
         </div>
@@ -1970,6 +1992,13 @@ function handleAddSchemaField(e) {
   if (name.toLowerCase() === 'id') {
     if (fb) {
       fb.textContent = 'Trường "id" đã bị vô hiệu hóa theo quy định cấu trúc bảng.';
+      fb.classList.remove('hidden');
+    }
+    return;
+  }
+  if (!editingSchemaColKey && !/^[A-Za-z0-9_]+$/.test(name)) {
+    if (fb) {
+      fb.textContent = 'Mã trường chỉ được gồm chữ cái không dấu, chữ số và dấu gạch dưới (_).';
       fb.classList.remove('hidden');
     }
     return;
@@ -2077,22 +2106,23 @@ function openItemDetailModal(tableName, rowIndex) {
       return `
       <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
         <div class="text-[11px] font-bold uppercase text-slate-500">${tr('Role', 'Vai trò')}</div>
-        ${record.title ? `<div class="text-slate-900 font-medium mt-0.5 leading-relaxed">${record.title}</div>` : ''}
-        ${val && val !== record.title ? `<span class="inline-block mt-1.5 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">${val}</span>` : ''}
+        ${record.title ? `<div class="text-slate-900 font-medium mt-0.5 leading-relaxed">${escapeHtml(record.title)}</div>` : ''}
+        ${val && val !== record.title ? `<span class="inline-block mt-1.5 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">${escapeHtml(val)}</span>` : ''}
       </div>
     `;
     }
     if (val === undefined || val === null || val === '') return '';
     const shownVal = col.name === 'project_status' ? projectStatusLabel(val) : val;
+    const label = escapeHtml(fieldLabel(tableName, col));
     if (col.type === 'image') {
       return `
         <div class="col-span-1 md:col-span-2 flex items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
           <div class="inline-flex items-center justify-center rounded-xl overflow-hidden border border-slate-300 bg-white shrink-0">
-            <img src="${val}" alt="${fieldLabel(tableName, col)}" class="w-auto h-auto max-w-[140px] max-h-[110px] object-contain block" onerror="this.src='https://placehold.co/160x160/1e3d54/ffffff?text=ANIE'" />
+            <img src="${escapeHtml(val)}" alt="${label}" class="w-auto h-auto max-w-[140px] max-h-[110px] object-contain block" onerror="this.src='https://placehold.co/160x160/1e3d54/ffffff?text=ANIE'" />
           </div>
           <div>
-            <div class="text-[11px] font-bold uppercase text-slate-400">${fieldLabel(tableName, col)}</div>
-            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${titleVal}</div>
+            <div class="text-[11px] font-bold uppercase text-slate-400">${label}</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${escapeHtml(titleVal)}</div>
           </div>
         </div>
       `;
@@ -2102,7 +2132,7 @@ function openItemDetailModal(tableName, rowIndex) {
       return `
         <div class="col-span-1 md:col-span-2 bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
           <div class="text-[11px] font-bold uppercase text-rose-700 flex items-center gap-1.5">
-            <span>🎬 ${cleanVideoLabel}</span>
+            <span>🎬 ${escapeHtml(cleanVideoLabel)}</span>
           </div>
           ${renderVideoPlayerHTML(val)}
         </div>
@@ -2111,7 +2141,7 @@ function openItemDetailModal(tableName, rowIndex) {
     if (col.type === 'tags') {
       return `
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-          <div class="text-[11px] font-bold uppercase text-slate-500">${fieldLabel(tableName, col)}</div>
+          <div class="text-[11px] font-bold uppercase text-slate-500">${label}</div>
           <div class="flex flex-wrap gap-1.5 mt-1">${renderTagChips(val)}</div>
         </div>
       `;
@@ -2119,23 +2149,23 @@ function openItemDetailModal(tableName, rowIndex) {
     if (col.type === 'multiselect') {
       return `
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-          <div class="text-[11px] font-bold uppercase text-slate-500">${fieldLabel(tableName, col)}</div>
-          <div class="flex flex-wrap gap-1.5 mt-1">${splitMultiValue(val).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${t}</span>`).join('')}</div>
+          <div class="text-[11px] font-bold uppercase text-slate-500">${label}</div>
+          <div class="flex flex-wrap gap-1.5 mt-1">${splitMultiValue(val).map(t => `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">${escapeHtml(t)}</span>`).join('')}</div>
         </div>
       `;
     }
     if (col.type === 'url') {
       return `
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-          <div class="text-[11px] font-bold uppercase text-slate-500">${fieldLabel(tableName, col)}</div>
-          <a href="${val}" target="_blank" rel="noopener" class="text-indigo-700 font-semibold underline break-all mt-0.5 block">${val}</a>
+          <div class="text-[11px] font-bold uppercase text-slate-500">${label}</div>
+          <a href="${escapeHtml(safeHref(val))}" target="_blank" rel="noopener" class="text-indigo-700 font-semibold underline break-all mt-0.5 block">${escapeHtml(val)}</a>
         </div>
       `;
     }
     return `
       <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-        <div class="text-[11px] font-bold uppercase text-slate-500">${fieldLabel(tableName, col)}</div>
-        <div class="text-slate-900 font-medium mt-0.5 whitespace-pre-line leading-relaxed">${shownVal}</div>
+        <div class="text-[11px] font-bold uppercase text-slate-500">${label}</div>
+        <div class="text-slate-900 font-medium mt-0.5 whitespace-pre-line leading-relaxed">${escapeHtml(shownVal)}</div>
       </div>
     `;
   }).join('');
@@ -2175,7 +2205,7 @@ function openItemDetailModal(tableName, rowIndex) {
       <div class="rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col">
         <button type="button" onclick="openImageLightbox(${idx})" title="${tr('View full image', 'Xem ảnh đầy đủ')}"
           class="group relative flex items-center justify-center w-full aspect-[4/3] p-2.5 bg-slate-50 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">
-          <img src="${img.url}" alt="${String(img.caption || '').replace(/"/g, '&quot;')}" loading="lazy"
+          <img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.caption || '')}" loading="lazy"
             class="block max-w-full max-h-full w-auto h-auto rounded-lg shadow-sm group-hover:scale-[1.03] transition duration-300"
             onerror="this.src='https://placehold.co/400x300/e2e8f0/475569?text=Image'" />
           <span class="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/60 text-white opacity-0 group-hover:opacity-100 transition" aria-hidden="true">
@@ -2183,7 +2213,7 @@ function openItemDetailModal(tableName, rowIndex) {
           </span>
         </button>
         <div class="p-3 flex flex-col gap-1.5 flex-1">
-          <p class="caption-clamp text-[11px] font-medium text-slate-700 leading-relaxed line-clamp-3 whitespace-pre-line">${img.caption || tr('Illustration', 'Hình minh họa')}</p>
+          <p class="caption-clamp text-[11px] font-medium text-slate-700 leading-relaxed line-clamp-3 whitespace-pre-line">${escapeHtml(img.caption || tr('Illustration', 'Hình minh họa'))}</p>
           <div class="flex items-center justify-between gap-2 mt-auto">
             <button type="button" onclick="toggleCaption(this)" class="caption-more hidden text-[11px] font-bold text-teal-700 hover:underline">${tr('See more →', 'Xem thêm →')}</button>
             ${currentPortalMode === 'member' ? `<button onclick="removeDetailGalleryImage(${idx})" class="ml-auto text-[11px] text-rose-600 hover:underline font-bold">Xóa</button>` : ''}
@@ -2208,7 +2238,7 @@ function openItemDetailModal(tableName, rowIndex) {
       <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col justify-between gap-2 md:col-span-2">
         ${renderVideoPlayerHTML(vid.url)}
         <div class="flex items-center justify-between gap-2 px-1">
-          <span class="text-[11px] font-semibold text-slate-700">${vid.caption || tr('Video', 'Video minh họa')}</span>
+          <span class="text-[11px] font-semibold text-slate-700">${escapeHtml(vid.caption || tr('Video', 'Video minh họa'))}</span>
           ${currentPortalMode === 'member' ? `<button onclick="removeDetailVideo(${idx})" class="text-[11px] text-rose-600 hover:underline font-bold shrink-0">Xóa</button>` : ''}
         </div>
       </div>
@@ -2240,8 +2270,8 @@ function openItemDetailModal(tableName, rowIndex) {
     linksSection.classList.remove('hidden');
     linksContainer.innerHTML = extraLinks.length > 0 ? extraLinks.map((lnk, idx) => `
       <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-        <a href="${lnk.url}" target="_blank" rel="noopener" class="font-bold text-indigo-800 hover:underline truncate flex items-center gap-1.5">
-          <span>🔗 ${lnk.label}</span>
+        <a href="${escapeHtml(safeHref(lnk.url))}" target="_blank" rel="noopener" class="font-bold text-indigo-800 hover:underline truncate flex items-center gap-1.5">
+          <span>🔗 ${escapeHtml(lnk.label)}</span>
         </a>
         ${currentPortalMode === 'member' ? `<button onclick="removeDetailExternalLink(${idx})" class="text-[11px] text-rose-600 hover:underline font-bold shrink-0">Xóa</button>` : ''}
       </div>
@@ -2590,9 +2620,9 @@ function openRecordModal(tableName, rowIndex = null, prefill = null) {
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
           <label class="font-bold text-slate-700 block">Vai trò</label>
           <select name="role_category" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
-            ${(field.options || []).map(opt => `<option value="${opt}" ${val === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+            ${(field.options || []).map(opt => `<option value="${escapeHtml(opt)}" ${val === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>`).join('')}
           </select>
-          <input name="title" type="text" value="${String(titleVal).replace(/"/g, '&quot;')}" ${titleField.required ? 'required' : ''}
+          <input name="title" type="text" value="${escapeHtml(titleVal)}" ${titleField.required ? 'required' : ''}
             placeholder="Chức danh cụ thể, VD: Đồng Trưởng nhóm nghiên cứu ANIE"
             class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
           <p class="text-[11px] text-slate-500">Nhóm vai trò dùng để sắp xếp trên trang Team; chức danh hiển thị dưới tên thành viên.</p>
@@ -2602,9 +2632,9 @@ function openRecordModal(tableName, rowIndex = null, prefill = null) {
     if (field.type === 'select') {
       return `
         <div>
-          <label class="font-bold text-slate-700 block mb-1">${field.label}</label>
-          <select name="${field.name}" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
-            ${(field.options || []).map(opt => `<option value="${opt}" ${val === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+          <label class="font-bold text-slate-700 block mb-1">${escapeHtml(field.label)}</label>
+          <select name="${escapeHtml(field.name)}" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+            ${(field.options || []).map(opt => `<option value="${escapeHtml(opt)}" ${val === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>`).join('')}
           </select>
         </div>
       `;
@@ -2612,18 +2642,18 @@ function openRecordModal(tableName, rowIndex = null, prefill = null) {
     if (field.type === 'tags') {
       const suggestions = [...new Set((db[tableName] || []).flatMap(r => splitMultiValue(r && r[field.name])))].sort();
       return `
-        <div data-tags-field="${field.name}" data-required="${field.required ? '1' : ''}" data-label="${escapeAttr(field.label)}">
-          <label class="font-bold text-slate-700 block mb-1">${field.label}
+        <div data-tags-field="${escapeHtml(field.name)}" data-required="${field.required ? '1' : ''}" data-label="${escapeHtml(field.label)}">
+          <label class="font-bold text-slate-700 block mb-1">${escapeHtml(field.label)}
             <span class="font-normal text-slate-400">(gõ từ khóa rồi nhấn Enter hoặc dấu phẩy)</span></label>
           <div class="tag-input flex flex-wrap items-center gap-1.5 p-2 rounded-lg border border-slate-300 bg-white cursor-text focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-600/20"
             onclick="this.querySelector('input[type=text]').focus()">
             <span class="tag-chips contents">${splitMultiValue(val).map(tagChipEditHTML).join('')}</span>
-            <input type="text" list="tagsuggest_${field.name}" placeholder="VD: Dyslexia, Eye-tracking…"
+            <input type="text" list="tagsuggest_${escapeHtml(field.name)}" placeholder="VD: Dyslexia, Eye-tracking…"
               onkeydown="handleTagKey(event)" onblur="commitTagInput(this)"
               class="flex-1 min-w-[10rem] px-1 py-1 text-xs outline-none bg-transparent" />
-            <input type="hidden" name="${field.name}" value="${escapeAttr(splitMultiValue(val).join(', '))}" />
+            <input type="hidden" name="${escapeHtml(field.name)}" value="${escapeHtml(splitMultiValue(val).join(', '))}" />
           </div>
-          <datalist id="tagsuggest_${field.name}">${suggestions.map(t => `<option value="${escapeAttr(t)}"></option>`).join('')}</datalist>
+          <datalist id="tagsuggest_${escapeHtml(field.name)}">${suggestions.map(t => `<option value="${escapeHtml(t)}"></option>`).join('')}</datalist>
         </div>
       `;
     }
@@ -2631,13 +2661,13 @@ function openRecordModal(tableName, rowIndex = null, prefill = null) {
       const chosen = splitMultiValue(val);
       const opts = [...new Set([...(field.options || []), ...chosen])];
       return `
-        <div data-multiselect="${field.name}" data-required="${field.required ? '1' : ''}" data-label="${field.label}">
-          <label class="font-bold text-slate-700 block mb-1">${field.label} <span class="font-normal text-slate-400">(chọn một hoặc nhiều)</span></label>
+        <div data-multiselect="${escapeHtml(field.name)}" data-required="${field.required ? '1' : ''}" data-label="${escapeHtml(field.label)}">
+          <label class="font-bold text-slate-700 block mb-1">${escapeHtml(field.label)} <span class="font-normal text-slate-400">(chọn một hoặc nhiều)</span></label>
           <div class="flex flex-wrap gap-2 p-2 rounded-lg border border-slate-300 bg-white">
             ${opts.map(opt => `
               <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 hover:bg-indigo-50 cursor-pointer">
-                <input type="checkbox" name="${field.name}" value="${String(opt).replace(/"/g, '&quot;')}" ${chosen.includes(opt) ? 'checked' : ''} class="accent-indigo-700" />
-                <span>${opt}</span>
+                <input type="checkbox" name="${escapeHtml(field.name)}" value="${escapeHtml(opt)}" ${chosen.includes(opt) ? 'checked' : ''} class="accent-indigo-700" />
+                <span>${escapeHtml(opt)}</span>
               </label>`).join('')}
           </div>
         </div>
@@ -2646,8 +2676,8 @@ function openRecordModal(tableName, rowIndex = null, prefill = null) {
     if (field.type === 'textarea') {
       return `
         <div>
-          <label class="font-bold text-slate-700 block mb-1">${field.label}</label>
-          <textarea name="${field.name}" rows="3" ${field.required ? 'required' : ''} class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">${val}</textarea>
+          <label class="font-bold text-slate-700 block mb-1">${escapeHtml(field.label)}</label>
+          <textarea name="${escapeHtml(field.name)}" rows="3" ${field.required ? 'required' : ''} class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">${escapeHtml(val)}</textarea>
         </div>
       `;
     }
@@ -2657,17 +2687,17 @@ function openRecordModal(tableName, rowIndex = null, prefill = null) {
       const previewSrc = val || 'https://placehold.co/160x160/1e3d54/ffffff?text=Image';
       return `
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-          <label class="font-bold text-slate-700 block">${field.label}</label>
+          <label class="font-bold text-slate-700 block">${escapeHtml(field.label)}</label>
           <div class="flex items-center gap-3">
             <div class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white overflow-hidden shrink-0">
-              <img id="${previewId}" src="${previewSrc}" alt="Preview" class="w-auto h-auto max-w-[84px] max-h-[72px] object-contain block" />
+              <img id="${escapeHtml(previewId)}" src="${escapeHtml(previewSrc)}" alt="Preview" class="w-auto h-auto max-w-[84px] max-h-[72px] object-contain block" />
             </div>
             <div class="flex-1 space-y-1.5">
               <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-white font-semibold cursor-pointer text-xs">
                 <span>📁 Chọn ảnh từ máy tính</span>
-                <input type="file" accept="image/*" class="hidden" onchange="handleImageFileUpload(this, '${inputId}', '${previewId}')" />
+                <input type="file" accept="image/*" class="hidden" data-target="${escapeHtml(inputId)}" data-preview="${escapeHtml(previewId)}" onchange="handleImageFileUpload(this, this.dataset.target, this.dataset.preview)" />
               </label>
-              <input id="${inputId}" name="${field.name}" type="text" value="${val}" placeholder="Hoặc dán đường dẫn URL hình ảnh..." oninput="document.getElementById('${previewId}').src = this.value || 'https://placehold.co/160x160/1e3d54/ffffff?text=Image'" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white text-[11px]" />
+              <input id="${escapeHtml(inputId)}" name="${escapeHtml(field.name)}" type="text" value="${escapeHtml(val)}" placeholder="Hoặc dán đường dẫn URL hình ảnh..." data-preview="${escapeHtml(previewId)}" oninput="document.getElementById(this.dataset.preview).src = this.value || 'https://placehold.co/160x160/1e3d54/ffffff?text=Image'" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white text-[11px]" />
             </div>
           </div>
         </div>
@@ -2678,22 +2708,22 @@ function openRecordModal(tableName, rowIndex = null, prefill = null) {
       const statusId = `vid_status_${field.name}`;
       return `
         <div class="p-3 rounded-xl bg-rose-50/50 border border-rose-200 space-y-2">
-          <label class="font-bold text-slate-700 block">🎬 ${field.label}</label>
+          <label class="font-bold text-slate-700 block">🎬 ${escapeHtml(field.label)}</label>
           <div class="flex flex-wrap items-center gap-2">
             <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white font-semibold cursor-pointer text-xs">
               <span>🎬 Chọn file video từ máy</span>
-              <input type="file" accept="video/mp4,video/webm,video/ogg,video/quicktime" class="hidden" onchange="handleVideoFileUpload(this, '${inputId}', '${statusId}')" />
+              <input type="file" accept="video/mp4,video/webm,video/ogg,video/quicktime" class="hidden" data-target="${escapeHtml(inputId)}" data-status="${escapeHtml(statusId)}" onchange="handleVideoFileUpload(this, this.dataset.target, this.dataset.status)" />
             </label>
-            <span id="${statusId}" class="text-[11px] text-slate-500">Hỗ trợ YouTube, Vimeo, Drive, MP4</span>
+            <span id="${escapeHtml(statusId)}" class="text-[11px] text-slate-500">Hỗ trợ YouTube, Vimeo, Drive, MP4</span>
           </div>
-          <input id="${inputId}" name="${field.name}" type="text" value="${String(val).replace(/"/g, '&quot;')}" placeholder="Hoặc dán link YouTube, Vimeo, Google Drive, hay URL (.mp4)..." class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white text-[11px] font-mono" />
+          <input id="${escapeHtml(inputId)}" name="${escapeHtml(field.name)}" type="text" value="${escapeHtml(val)}" placeholder="Hoặc dán link YouTube, Vimeo, Google Drive, hay URL (.mp4)..." class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white text-[11px] font-mono" />
         </div>
       `;
     }
     return `
       <div>
-        <label class="font-bold text-slate-700 block mb-1">${field.label}</label>
-        <input name="${field.name}" type="${field.type === 'number' ? 'number' : (field.type === 'date' ? 'date' : 'text')}" value="${String(val).replace(/"/g, '&quot;')}" ${field.required ? 'required' : ''} class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
+        <label class="font-bold text-slate-700 block mb-1">${escapeHtml(field.label)}</label>
+        <input name="${escapeHtml(field.name)}" type="${field.type === 'number' ? 'number' : (field.type === 'date' ? 'date' : 'text')}" value="${escapeHtml(val)}" ${field.required ? 'required' : ''} class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
       </div>
     `;
   }).join('') + (tableName === 'publications' ? renderPublicationExtrasForm(record || {}) : '');
@@ -2705,12 +2735,12 @@ function openRecordModal(tableName, rowIndex = null, prefill = null) {
 // Publications: abstract (saved as extended_notes) and related links (saved as extra_links) in the add/edit form,
 // the same data the detail window shows under "Tóm tắt" and "Các đường dẫn liên quan".
 function escapeAttr(v) {
-  return String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return escapeHtml(v);
 }
 
 // Keyword tag input (field type "tags"): Enter / comma adds a tag, Backspace on an empty box removes the last one.
 function tagChipEditHTML(tag) {
-  return `<span class="tag-chip inline-flex items-center gap-1 ${TAG_CHIP_CLASS}" data-tag="${escapeAttr(tag)}">${tag}<button type="button"
+  return `<span class="tag-chip inline-flex items-center gap-1 ${TAG_CHIP_CLASS}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}<button type="button"
     onclick="event.stopPropagation(); removeTagChip(this)" class="text-teal-600 hover:text-rose-600 leading-none" title="Xóa">×</button></span>`;
 }
 
@@ -2816,7 +2846,7 @@ function saveRecordForm(e) {
 
   for (const field of schema) {
     if (field.type === 'tags') {
-      const box = e.target.querySelector(`[data-tags-field="${field.name}"]`);
+      const box = e.target.querySelector(`[data-tags-field="${CSS.escape(field.name)}"]`);
       if (box) commitTagInput(box.querySelector('input[type=text]'));
       const tags = splitMultiValue(box ? box.querySelector('input[type=hidden]').value : formData.get(field.name)); // read after committing typed text
       if (field.required && tags.length === 0) {
@@ -3295,4 +3325,4 @@ async function initPortal() {
   renderCMSTableCountCards();
   if (isPublic && memberPath) routeFromLocation(); // detail pages need the data first
 }
-if (window.ANIE_PAGE !== 'cms') window.addEventListener('DOMContentLoaded', initPortal);
+if (window.ANIE_PAGE !== 'cms') window.addEventListener('DOMContentLoaded', initPortal);
