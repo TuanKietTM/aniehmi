@@ -238,7 +238,9 @@ const SCHEMA_SQL = [
      contact     VARCHAR(255) NOT NULL,
      notes       TEXT         NOT NULL,
      created_at  VARCHAR(40)  NOT NULL
-   ) ${TABLE_OPTIONS}`
+   ) ${TABLE_OPTIONS}`,
+  // Revision of each CMS table: a new random value on every write (see saveTables)
+  "ALTER TABLE cms_data ADD COLUMN IF NOT EXISTS rev VARCHAR(32) NOT NULL DEFAULT ''"
 ];
 
 const schemaReady = (async () => {
@@ -522,6 +524,52 @@ app.delete('/api/admin/partner-requests/:id', requireAdmin, async (req, res) => 
   }
 });
 
+// ── Saving CMS tables (protects against two editors overwriting each other) ──
+const newRev = () => crypto.randomBytes(8).toString('hex');
+
+/**
+ * Writes CMS tables ({ tableName: rows }) in one transaction and returns { conflicts, revs }.
+ * `revs` ({ tableName: rev }) are the revisions the editor based its changes on (from GET /api/data or its
+ * previous save). If a table was changed by someone else since then, NOTHING is written and its name is
+ * returned in `conflicts`: a stale editor can no longer wipe out another person's work.
+ * Tables whose content is unchanged are not rewritten. `revs` === null (older app.js): overwrite as before.
+ */
+async function saveTables(tables, revs) {
+  await schemaReady;
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const conflicts = [];
+    const result = {};
+    for (const [name, rows] of Object.entries(tables)) {
+      const json = JSON.stringify(rows);
+      const [found] = await conn.execute('SELECT data, rev FROM cms_data WHERE table_name = ? FOR UPDATE', [name]);
+      const current = found[0];
+      if (current && current.data === json) { result[name] = current.rev; continue; } // nothing to write
+      if (revs && (revs[name] ?? null) !== (current ? current.rev : null)) { conflicts.push(name); continue; }
+      result[name] = newRev();
+      await conn.execute(
+        'INSERT INTO cms_data (table_name, data, rev) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), rev = VALUES(rev)',
+        [name, json, result[name]]
+      );
+    }
+    if (conflicts.length) {
+      await conn.rollback();
+      return { conflicts, revs: {} };
+    }
+    await conn.commit();
+    return { conflicts, revs: result };
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+const conflictError = (tables) =>
+  `Bảng ${tables.join(', ')} vừa được người khác sửa. Hãy tải lại dữ liệu mới nhất rồi làm lại thay đổi của bạn.`;
+
 // ── Seed Data ─────────────────────────────────────────────
 // The initial seed data (same as INITIAL_SEED_DB from the HTML).
 // We only seed if the database is empty.
@@ -550,8 +598,8 @@ async function seedDatabase() {
   for (const tbl of TABLES) {
     if (seed.data && seed.data[tbl]) {
       await db.execute(
-        'REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
-        [tbl, JSON.stringify(seed.data[tbl])]
+        'REPLACE INTO cms_data (table_name, data, rev) VALUES (?, ?, ?)',
+        [tbl, JSON.stringify(seed.data[tbl]), newRev()]
       );
     }
     if (seed.schemas && seed.schemas[tbl]) {
@@ -579,13 +627,15 @@ async function seedDatabase() {
  */
 app.get('/api/data', async (req, res) => {
   try {
-    const dataResult = await db.execute('SELECT table_name, data FROM cms_data');
+    const dataResult = await db.execute('SELECT table_name, data, rev FROM cms_data');
     const schemaResult = await db.execute('SELECT table_name, `schema` FROM cms_schemas');
     const settingsResult = await db.execute('SELECT `key`, value FROM cms_settings');
 
     const data = {};
+    const revs = {}; // send back with PUT /api/data (see saveTables)
     for (const row of dataResult.rows) {
       data[row.table_name] = JSON.parse(row.data);
+      revs[row.table_name] = row.rev;
     }
 
     const schemas = {};
@@ -598,7 +648,7 @@ app.get('/api/data', async (req, res) => {
       settings[row.key] = row.value;
     }
 
-    res.json({ success: true, data, schemas, settings });
+    res.json({ success: true, data, revs, schemas, settings });
   } catch (err) {
     console.error('[ERROR] GET /api/data:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -612,11 +662,11 @@ app.get('/api/data', async (req, res) => {
 app.get('/api/data/:tableName', async (req, res) => {
   try {
     const { tableName } = req.params;
-    const result = await db.execute('SELECT data FROM cms_data WHERE table_name = ?', [tableName]);
+    const result = await db.execute('SELECT data, rev FROM cms_data WHERE table_name = ?', [tableName]);
     if (result.rows.length === 0) {
-      return res.json({ success: true, data: [] });
+      return res.json({ success: true, data: [], rev: null });
     }
-    res.json({ success: true, data: JSON.parse(result.rows[0].data) });
+    res.json({ success: true, data: JSON.parse(result.rows[0].data), rev: result.rows[0].rev });
   } catch (err) {
     console.error(`[ERROR] GET /api/data/${req.params.tableName}:`, err);
     res.status(500).json({ success: false, error: err.message });
@@ -624,22 +674,20 @@ app.get('/api/data/:tableName', async (req, res) => {
 });
 
 /**
- * PUT /api/data/:tableName
- * Replaces the entire data array for a table.
- * Called by CMS after any CRUD operation.
+ * PUT /api/data/:tableName   body: { data: [...], rev }
+ * Replaces the entire data array for a table. `rev` = the revision the change is based on (GET /api/data/:tableName);
+ * 409 if the table was changed by someone else since then.
  */
 app.put('/api/data/:tableName', requireMember, async (req, res) => {
   try {
     const { tableName } = req.params;
-    const { data } = req.body;
+    const { data, rev } = req.body || {};
     if (!Array.isArray(data)) {
       return res.status(400).json({ success: false, error: 'data must be an array' });
     }
-    await db.execute(
-      'REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
-      [tableName, JSON.stringify(data)]
-    );
-    res.json({ success: true });
+    const saved = await saveTables({ [tableName]: data }, rev === undefined ? null : { [tableName]: rev });
+    if (saved.conflicts.length) return res.status(409).json({ success: false, error: conflictError(saved.conflicts), conflicts: saved.conflicts });
+    res.json({ success: true, rev: saved.revs[tableName] });
   } catch (err) {
     console.error(`[ERROR] PUT /api/data/${req.params.tableName}:`, err);
     res.status(500).json({ success: false, error: err.message });
@@ -647,22 +695,20 @@ app.put('/api/data/:tableName', requireMember, async (req, res) => {
 });
 
 /**
- * PUT /api/data  (bulk)
- * Replaces ALL tables at once. Used by "commitDatabase" on client.
+ * PUT /api/data  (bulk)   body: { data: { table: [...] }, revs: { table: rev } }
+ * Saves the tables sent (the CMS sends only the ones it changed), all or nothing.
+ * `revs` = the revisions the changes are based on; 409 + `conflicts` if someone else changed one of them meanwhile.
+ * Returns the new `revs`.
  */
 app.put('/api/data', requireMember, async (req, res) => {
   try {
-    const { data } = req.body;
-    if (!data || typeof data !== 'object') {
+    const { data, revs } = req.body || {};
+    if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.values(data).every(Array.isArray)) {
       return res.status(400).json({ success: false, error: 'data must be an object of arrays' });
     }
-    for (const [tbl, rows] of Object.entries(data)) {
-      await db.execute(
-        'REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
-        [tbl, JSON.stringify(rows)]
-      );
-    }
-    res.json({ success: true });
+    const saved = await saveTables(data, revs && typeof revs === 'object' ? revs : null);
+    if (saved.conflicts.length) return res.status(409).json({ success: false, error: conflictError(saved.conflicts), conflicts: saved.conflicts });
+    res.json({ success: true, revs: saved.revs });
   } catch (err) {
     console.error('[ERROR] PUT /api/data (bulk):', err);
     res.status(500).json({ success: false, error: err.message });

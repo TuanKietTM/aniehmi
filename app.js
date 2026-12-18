@@ -676,6 +676,18 @@ function ensureRequiredTablesExist() {
 // ==========================================
 // SERVER API SYNC + INDEXEDDB + LOCALSTORAGE FALLBACK
 // ==========================================
+// What the server holds, as last read or saved: the JSON of each table / schema and each table's revision.
+// A save sends only the tables that differ from it, together with the revision the change is based on; the server
+// refuses (HTTP 409) to overwrite a table that someone else changed in the meantime.
+let serverRevs = {};
+let serverDataJson = {};
+let serverSchemaJson = {};
+function jsonByKey(obj) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj || {})) out[k] = JSON.stringify(v);
+  return out;
+}
+
 async function loadFromServer() {
   try {
     const res = await fetch(`${API_BASE}/api/data`);
@@ -685,6 +697,9 @@ async function loadFromServer() {
     }
     const json = await res.json();
     if (json.success && json.data && json.schemas) {
+      serverDataJson = jsonByKey(json.data); // before the migrations below change anything
+      serverSchemaJson = jsonByKey(json.schemas);
+      serverRevs = json.revs || {};
       db = json.data;
       TABLE_SCHEMAS = json.schemas;
       siteSettings = json.settings || {};
@@ -694,7 +709,7 @@ async function loadFromServer() {
       isServerConnected = true;
       updateServerSyncBadge(true);
       if (migrated) {
-        await commitToServer();
+        commitToServer(); // queued (not awaited): loadFromServer also runs inside a save, after a conflict
       }
       return true;
     }
@@ -733,7 +748,14 @@ function updateServerSyncBadge(connected) {
   }
 }
 
-async function commitToServer() {
+// Saves run one after another: each one is based on the revisions returned by the previous one.
+let commitQueue = Promise.resolve();
+function commitToServer() {
+  commitQueue = commitQueue.then(() => saveEverything().catch(err => console.error('[save]', err)));
+  return commitQueue;
+}
+
+async function saveEverything() {
   stripIdFromAllTables();
   await hydrateMediaReferencesInDB();
 
@@ -747,21 +769,68 @@ async function commitToServer() {
 
   if (isServerConnected && getAuthToken()) {
     try {
-      await fetch(`${API_BASE}/api/data`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data: db })
-      });
-      await fetch(`${API_BASE}/api/schemas`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ schemas: TABLE_SCHEMAS })
-      });
+      if (await pushChangesToServer() === 'conflict') return; // data was reloaded and re-rendered
     } catch (e) {
       isServerConnected = false;
       updateServerSyncBadge(false);
     }
   }
+  renderAllSections();
+  renderCMSTable();
+  renderCMSTableCountCards();
+}
+
+// Sends the tables and schemas that changed since the last load/save. Returns 'ok', 'conflict' or 'error'.
+async function pushChangesToServer() {
+  const changed = (current, saved) => {
+    const tables = {}, json = {};
+    for (const [name, value] of Object.entries(current)) {
+      const j = JSON.stringify(value);
+      if (saved[name] !== j) { tables[name] = value; json[name] = j; }
+    }
+    return { tables, json, any: Object.keys(tables).length > 0 };
+  };
+  const send = (path, body) => fetch(`${API_BASE}${path}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  }).then(async res => ({ res, result: await res.json().catch(() => ({})) }));
+
+  const data = changed(db, serverDataJson);
+  if (data.any) {
+    const { res, result } = await send('/api/data', { data: data.tables, revs: serverRevs });
+    if (res.status === 409) {
+      await reloadAfterConflict(result.conflicts || Object.keys(data.tables));
+      return 'conflict';
+    }
+    if (!res.ok) return reportSaveFailure(res.status, result.error);
+    Object.assign(serverDataJson, data.json);
+    Object.assign(serverRevs, result.revs || {});
+  }
+  const schemas = changed(TABLE_SCHEMAS, serverSchemaJson);
+  if (schemas.any) {
+    const { res, result } = await send('/api/schemas', { schemas: schemas.tables });
+    if (!res.ok) return reportSaveFailure(res.status, result.error);
+    Object.assign(serverSchemaJson, schemas.json);
+  }
+  return 'ok';
+}
+
+function reportSaveFailure(status, error) {
+  // 401: the fetch wrapper already reports the expired session (anie-auth-expired)
+  if (status !== 401) {
+    alert(`Không lưu được lên server: ${error || 'HTTP ' + status}.\nThay đổi hiện chỉ nằm trên trình duyệt này; hệ thống sẽ gửi lại ở lần lưu tiếp theo.`);
+  }
+  return 'error';
+}
+
+// Someone else saved one of these tables after we read it: keep their version, reload, and tell the editor.
+async function reloadAfterConflict(tables) {
+  alert(`Không lưu được: bảng ${tables.join(', ')} vừa được người khác sửa trên server.\n\n` +
+    'Trang sẽ tải lại dữ liệu mới nhất. Thay đổi vừa rồi của bạn CHƯA được lưu, vui lòng làm lại.');
+  const detail = document.getElementById('itemDetailModal');
+  if (detail && !detail.classList.contains('hidden')) closeItemDetailModal();
+  await loadFromServer();
+  const schemaModal = document.getElementById('schemaModal');
+  if (schemaModal && !schemaModal.classList.contains('hidden')) renderSchemaFieldsList();
   renderAllSections();
   renderCMSTable();
   renderCMSTableCountCards();
