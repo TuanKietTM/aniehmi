@@ -25,7 +25,9 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json({ limit: '10mb' })); // large for base64 images
 
-// Behind Render's proxy: needed for correct client IPs (rate limiting)
+// Behind a reverse proxy (Caddy on the server, Cloudflare in front of it): req.ip comes from X-Forwarded-For.
+// The per-IP limits (rateLimit) only count real visitors once Caddy puts the visitor's own address there
+// (Cloudflare's CF-Connecting-IP); otherwise req.ip is the address of a Cloudflare server.
 app.set('trust proxy', 1);
 
 // Serve ONLY the front-end files (never the whole project folder: it holds server.js, .env, ...)
