@@ -22,18 +22,31 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // ── Middleware ─────────────────────────────────────────────
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
+  next();
+});
 app.use(cors());
 app.use(express.json({ limit: '10mb' })); // large for base64 images
 
-// Behind Render's proxy: needed for correct client IPs (rate limiting)
+// Behind a reverse proxy (Caddy on the server, Cloudflare in front of it): req.ip comes from X-Forwarded-For.
+// The per-IP limits (rateLimit) only count real visitors once Caddy puts the visitor's own address there
+// (Cloudflare's CF-Connecting-IP); otherwise req.ip is the address of a Cloudflare server.
 app.set('trust proxy', 1);
+
+/** Logs the real error; the visitor only gets a generic message (database details are not for the public). */
+function serverError(res, req, err) {
+  console.error(`[ERROR] ${req.method} ${req.originalUrl}:`, err);
+  res.status(500).json({ success: false, error: 'Lỗi máy chủ, vui lòng thử lại sau' });
+}
 
 // Serve ONLY the front-end files (never the whole project folder: it holds server.js, .env, ...)
 const PAGE_FILES = { '/': 'index.html', '/index.html': 'index.html', '/cms': 'cms.html', '/cms.html': 'cms.html' };
 const ASSET_FILES = ['app.js', 'style.css'];
 for (const [route, file] of Object.entries(PAGE_FILES)) {
   app.get(route, (req, res) => {
-    if (file === 'cms.html') res.set('X-Robots-Tag', 'noindex, nofollow');
+    if (file === 'cms.html') res.set({ 'X-Robots-Tag': 'noindex, nofollow', 'X-Frame-Options': 'DENY' }); // CMS never in a frame
     res.sendFile(path.join(__dirname, file));
   });
 }
@@ -47,27 +60,39 @@ if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
-// Serve uploaded files statically
-app.use('/uploads', express.static(UPLOADS_DIR));
+// Uploaded files are served from this site's own address, so they must never be able to run as a page:
+// no MIME sniffing, and a sandbox CSP in case one is opened directly (e.g. an old SVG logo).
+const UPLOAD_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+};
+
+// Serve uploaded files statically (legacy logos stored on disk)
+app.use('/uploads', express.static(UPLOADS_DIR, { setHeaders: (res) => res.set(UPLOAD_HEADERS) }));
 
 // ── Multer configuration for file uploads ──────────────────
-// Logos are kept in memory (5MB cap) and persisted in the database (see cms_files)
+// Logos are kept in memory (5MB cap) and persisted in the database (see cms_files).
+// Raster images only: SVG can carry JavaScript. The browser-declared mimetype is not trusted: the real type
+// is read from the file's first bytes (sniffImageType) and that is what gets stored and served.
+const LOGO_TYPES = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' };
+const LOGO_TYPE_ERROR = 'Chỉ chấp nhận file ảnh PNG, JPEG, GIF hoặc WebP';
+function sniffImageType(buf) {
+  const ascii = (from, to) => buf.subarray(from, to).toString('latin1');
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length >= 6 && /^GIF8[79]a$/.test(ascii(0, 6))) return 'image/gif';
+  if (buf.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: 5 * 1024 * 1024 // 5MB limit
   },
   fileFilter: (req, file, cb) => {
-    // Accept only image files
-    const allowedTypes = /jpeg|jpg|png|gif|webp|svg/;
-    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = allowedTypes.test(file.mimetype);
-    
-    if (extname && mimetype) {
-      return cb(null, true);
-    } else {
-      cb(new Error('Chỉ chấp nhận file ảnh (jpeg, jpg, png, gif, webp, svg)'));
-    }
+    const okExt = /\.(png|jpe?g|gif|webp)$/i.test(file.originalname);
+    if (okExt) return cb(null, true);
+    cb(new Error(LOGO_TYPE_ERROR));
   }
 });
 
@@ -89,12 +114,16 @@ spawn(FFMPEG_BIN, ['-version'])
   .on('error', () => console.warn('[WARN] FFmpeg not found – /api/upload-video disabled (set FFMPEG_PATH or install ffmpeg)'))
   .on('close', (code) => { ffmpegAvailable = code === 0; });
 
+// The site is behind Cloudflare (free plan): it accepts uploads of at most 100 MB and waits at most 100 s for an
+// answer. So the limit stays under 100 MB, and the conversion runs in the background (see /api/upload-video).
+// app.js (MAX_VIDEO_UPLOAD_MB) uses the same limit.
+const MAX_VIDEO_MB = Number(process.env.MAX_VIDEO_MB) || 95;
 const videoUpload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, VIDEO_TMP_DIR),
     filename: (req, file, cb) => cb(null, `${uuidv4()}${path.extname(file.originalname).toLowerCase()}`)
   }),
-  limits: { fileSize: 300 * 1024 * 1024 }, // 300MB
+  limits: { fileSize: MAX_VIDEO_MB * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const okExt = /\.(mp4|webm|ogg|ogv|mov|m4v|mkv|avi)$/i.test(file.originalname);
     if (okExt && /^video\//.test(file.mimetype)) return cb(null, true);
@@ -216,7 +245,21 @@ const SCHEMA_SQL = [
   `CREATE TABLE IF NOT EXISTS cms_secrets (
      \`key\`   VARCHAR(191) NOT NULL PRIMARY KEY,
      value   TEXT         NOT NULL
-   ) ${TABLE_OPTIONS}`
+   ) ${TABLE_OPTIONS}`,
+  // Requests sent by visitors through the public collaboration form. Private: only admins read them
+  // (GET /api/admin/partner-requests); they are never part of GET /api/data.
+  `CREATE TABLE IF NOT EXISTS cms_partner_requests (
+     id          VARCHAR(64)  NOT NULL PRIMARY KEY,
+     name        VARCHAR(191) NOT NULL,
+     spec        VARCHAR(191) NOT NULL DEFAULT '',
+     contact     VARCHAR(255) NOT NULL,
+     notes       TEXT         NOT NULL,
+     created_at  VARCHAR(40)  NOT NULL
+   ) ${TABLE_OPTIONS}`,
+  // Revision of each CMS table: a new random value on every write (see saveTables)
+  "ALTER TABLE cms_data ADD COLUMN IF NOT EXISTS rev VARCHAR(32) NOT NULL DEFAULT ''",
+  // Upload time of each video file, so a video that was just uploaded is never cleaned up as unused
+  'ALTER TABLE cms_videos ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP'
 ];
 
 const schemaReady = (async () => {
@@ -413,7 +456,7 @@ app.get('/api/admin/users', requireAdmin, async (req, res) => {
     const r = await db.execute('SELECT id, email, name, role, status, created_at FROM cms_users ORDER BY created_at DESC');
     res.json({ success: true, users: r.rows.map((u) => ({ ...u })) });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -438,7 +481,7 @@ app.put('/api/admin/users/:id', requireAdmin, async (req, res) => {
     if (role !== undefined) await db.execute({ sql: 'UPDATE cms_users SET role = ? WHERE id = ?', args: [role, id] });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -448,27 +491,30 @@ app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
     await db.execute({ sql: 'DELETE FROM cms_users WHERE id = ?', args: [req.params.id] });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
-/** Public contact/partnership form: appends one entry server-side, so guests never need write access. */
+/**
+ * Public contact/partnership form. The request is stored privately (cms_partner_requests) for the admins to
+ * review in /cms: it is NOT published on the site and the visitor's contact details stay private.
+ */
+const MAX_PARTNER_REQUESTS = 500; // stops a spammer from filling the database; admins delete handled requests
 app.post('/api/partner-request', rateLimit('partner', 5, 60 * 60 * 1000), async (req, res) => {
   try {
+    const body = req.body || {};
     const clip = (v, n) => String(v || '').trim().slice(0, n);
-    const name = clip(req.body.name, 150);
-    const contact = clip(req.body.contact, 200);
+    const name = clip(body.name, 150);
+    const contact = clip(body.contact, 200);
     if (!name || !contact) return res.status(400).json({ success: false, error: 'Vui lòng nhập tên đơn vị và thông tin liên hệ' });
-    const entry = {
-      cover_url: '', title: name, entry_type: 'Partner Institution',
-      date_or_spec: clip(req.body.spec, 150), summary: contact, content: clip(req.body.notes, 2000)
-    };
-    const r = await db.execute({ sql: "SELECT data FROM cms_data WHERE table_name = 'news_collaboration'", args: [] });
-    const rows = r.rows.length ? JSON.parse(r.rows[0].data) : [];
-    rows.push(entry);
+    const count = await db.execute('SELECT COUNT(*) AS cnt FROM cms_partner_requests');
+    if (count.rows[0].cnt >= MAX_PARTNER_REQUESTS) {
+      console.warn('[WARN] POST /api/partner-request: inbox full, request refused');
+      return res.status(503).json({ success: false, error: 'Hiện chưa nhận thêm yêu cầu, vui lòng liên hệ qua email' });
+    }
     await db.execute({
-      sql: "REPLACE INTO cms_data (table_name, data) VALUES ('news_collaboration', ?)",
-      args: [JSON.stringify(rows)]
+      sql: 'INSERT INTO cms_partner_requests (id, name, spec, contact, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      args: [uuidv4(), name, clip(body.spec, 150), contact, clip(body.notes, 2000), new Date().toISOString()]
     });
     res.json({ success: true });
   } catch (err) {
@@ -476,6 +522,72 @@ app.post('/api/partner-request', rateLimit('partner', 5, 60 * 60 * 1000), async 
     res.status(500).json({ success: false, error: 'Không gửi được yêu cầu' });
   }
 });
+
+app.get('/api/admin/partner-requests', requireAdmin, async (req, res) => {
+  try {
+    const r = await db.execute('SELECT id, name, spec, contact, notes, created_at FROM cms_partner_requests ORDER BY created_at DESC');
+    res.json({ success: true, requests: r.rows.map((x) => ({ ...x })) });
+  } catch (err) {
+    console.error('[ERROR] GET /api/admin/partner-requests:', err.message);
+    res.status(500).json({ success: false, error: 'Không tải được danh sách yêu cầu' });
+  }
+});
+
+app.delete('/api/admin/partner-requests/:id', requireAdmin, async (req, res) => {
+  try {
+    await db.execute({ sql: 'DELETE FROM cms_partner_requests WHERE id = ?', args: [req.params.id] });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('[ERROR] DELETE /api/admin/partner-requests:', err.message);
+    res.status(500).json({ success: false, error: 'Không xóa được yêu cầu' });
+  }
+});
+
+// ── Saving CMS tables (protects against two editors overwriting each other) ──
+const newRev = () => crypto.randomBytes(8).toString('hex');
+
+/**
+ * Writes CMS tables ({ tableName: rows }) in one transaction and returns { conflicts, revs }.
+ * `revs` ({ tableName: rev }) are the revisions the editor based its changes on (from GET /api/data or its
+ * previous save). If a table was changed by someone else since then, NOTHING is written and its name is
+ * returned in `conflicts`: a stale editor can no longer wipe out another person's work.
+ * Tables whose content is unchanged are not rewritten. `revs` === null (older app.js): overwrite as before.
+ */
+async function saveTables(tables, revs) {
+  await schemaReady;
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const conflicts = [];
+    const result = {};
+    for (const [name, rows] of Object.entries(tables)) {
+      const json = JSON.stringify(rows);
+      const [found] = await conn.execute('SELECT data, rev FROM cms_data WHERE table_name = ? FOR UPDATE', [name]);
+      const current = found[0];
+      if (current && current.data === json) { result[name] = current.rev; continue; } // nothing to write
+      if (revs && (revs[name] ?? null) !== (current ? current.rev : null)) { conflicts.push(name); continue; }
+      result[name] = newRev();
+      await conn.execute(
+        'INSERT INTO cms_data (table_name, data, rev) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), rev = VALUES(rev)',
+        [name, json, result[name]]
+      );
+    }
+    if (conflicts.length) {
+      await conn.rollback();
+      return { conflicts, revs: {} };
+    }
+    await conn.commit();
+    return { conflicts, revs: result };
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+const conflictError = (tables) =>
+  `Bảng ${tables.join(', ')} vừa được người khác sửa. Hãy tải lại dữ liệu mới nhất rồi làm lại thay đổi của bạn.`;
 
 // ── Seed Data ─────────────────────────────────────────────
 // The initial seed data (same as INITIAL_SEED_DB from the HTML).
@@ -505,8 +617,8 @@ async function seedDatabase() {
   for (const tbl of TABLES) {
     if (seed.data && seed.data[tbl]) {
       await db.execute(
-        'REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
-        [tbl, JSON.stringify(seed.data[tbl])]
+        'REPLACE INTO cms_data (table_name, data, rev) VALUES (?, ?, ?)',
+        [tbl, JSON.stringify(seed.data[tbl]), newRev()]
       );
     }
     if (seed.schemas && seed.schemas[tbl]) {
@@ -534,13 +646,15 @@ async function seedDatabase() {
  */
 app.get('/api/data', async (req, res) => {
   try {
-    const dataResult = await db.execute('SELECT table_name, data FROM cms_data');
+    const dataResult = await db.execute('SELECT table_name, data, rev FROM cms_data');
     const schemaResult = await db.execute('SELECT table_name, `schema` FROM cms_schemas');
     const settingsResult = await db.execute('SELECT `key`, value FROM cms_settings');
 
     const data = {};
+    const revs = {}; // send back with PUT /api/data (see saveTables)
     for (const row of dataResult.rows) {
       data[row.table_name] = JSON.parse(row.data);
+      revs[row.table_name] = row.rev;
     }
 
     const schemas = {};
@@ -553,10 +667,9 @@ app.get('/api/data', async (req, res) => {
       settings[row.key] = row.value;
     }
 
-    res.json({ success: true, data, schemas, settings });
+    res.json({ success: true, data, revs, schemas, settings });
   } catch (err) {
-    console.error('[ERROR] GET /api/data:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -567,60 +680,53 @@ app.get('/api/data', async (req, res) => {
 app.get('/api/data/:tableName', async (req, res) => {
   try {
     const { tableName } = req.params;
-    const result = await db.execute('SELECT data FROM cms_data WHERE table_name = ?', [tableName]);
+    const result = await db.execute('SELECT data, rev FROM cms_data WHERE table_name = ?', [tableName]);
     if (result.rows.length === 0) {
-      return res.json({ success: true, data: [] });
+      return res.json({ success: true, data: [], rev: null });
     }
-    res.json({ success: true, data: JSON.parse(result.rows[0].data) });
+    res.json({ success: true, data: JSON.parse(result.rows[0].data), rev: result.rows[0].rev });
   } catch (err) {
-    console.error(`[ERROR] GET /api/data/${req.params.tableName}:`, err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
 /**
- * PUT /api/data/:tableName
- * Replaces the entire data array for a table.
- * Called by CMS after any CRUD operation.
+ * PUT /api/data/:tableName   body: { data: [...], rev }
+ * Replaces the entire data array for a table. `rev` = the revision the change is based on (GET /api/data/:tableName);
+ * 409 if the table was changed by someone else since then.
  */
 app.put('/api/data/:tableName', requireMember, async (req, res) => {
   try {
     const { tableName } = req.params;
-    const { data } = req.body;
+    const { data, rev } = req.body || {};
     if (!Array.isArray(data)) {
       return res.status(400).json({ success: false, error: 'data must be an array' });
     }
-    await db.execute(
-      'REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
-      [tableName, JSON.stringify(data)]
-    );
-    res.json({ success: true });
+    const saved = await saveTables({ [tableName]: data }, rev === undefined ? null : { [tableName]: rev });
+    if (saved.conflicts.length) return res.status(409).json({ success: false, error: conflictError(saved.conflicts), conflicts: saved.conflicts });
+    res.json({ success: true, rev: saved.revs[tableName] });
   } catch (err) {
-    console.error(`[ERROR] PUT /api/data/${req.params.tableName}:`, err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
 /**
- * PUT /api/data  (bulk)
- * Replaces ALL tables at once. Used by "commitDatabase" on client.
+ * PUT /api/data  (bulk)   body: { data: { table: [...] }, revs: { table: rev } }
+ * Saves the tables sent (the CMS sends only the ones it changed), all or nothing.
+ * `revs` = the revisions the changes are based on; 409 + `conflicts` if someone else changed one of them meanwhile.
+ * Returns the new `revs`.
  */
 app.put('/api/data', requireMember, async (req, res) => {
   try {
-    const { data } = req.body;
-    if (!data || typeof data !== 'object') {
+    const { data, revs } = req.body || {};
+    if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.values(data).every(Array.isArray)) {
       return res.status(400).json({ success: false, error: 'data must be an object of arrays' });
     }
-    for (const [tbl, rows] of Object.entries(data)) {
-      await db.execute(
-        'REPLACE INTO cms_data (table_name, data) VALUES (?, ?)',
-        [tbl, JSON.stringify(rows)]
-      );
-    }
-    res.json({ success: true });
+    const saved = await saveTables(data, revs && typeof revs === 'object' ? revs : null);
+    if (saved.conflicts.length) return res.status(409).json({ success: false, error: conflictError(saved.conflicts), conflicts: saved.conflicts });
+    res.json({ success: true, revs: saved.revs });
   } catch (err) {
-    console.error('[ERROR] PUT /api/data (bulk):', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -637,8 +743,7 @@ app.get('/api/schemas', async (req, res) => {
     }
     res.json({ success: true, schemas });
   } catch (err) {
-    console.error('[ERROR] GET /api/schemas:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -660,8 +765,7 @@ app.put('/api/schemas', requireMember, async (req, res) => {
     }
     res.json({ success: true });
   } catch (err) {
-    console.error('[ERROR] PUT /api/schemas:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -676,8 +780,7 @@ app.post('/api/reset', requireAdmin, async (req, res) => {
     await seedDatabase();
     res.json({ success: true, message: 'Database reset to seed data' });
   } catch (err) {
-    console.error('[ERROR] POST /api/reset:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -689,7 +792,7 @@ app.get('/api/settings/:key', async (req, res) => {
     const result = await db.execute('SELECT value FROM cms_settings WHERE `key` = ?', [req.params.key]);
     res.json({ success: true, value: result.rows.length > 0 ? result.rows[0].value : null });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -705,7 +808,7 @@ app.put('/api/settings/:key', requireMember, async (req, res) => {
     );
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -730,7 +833,7 @@ app.get('/uploads/logos/:file', async (req, res) => {
     if (!/^[\w-]+\.\w+$/.test(file)) return res.sendStatus(404);
     const r = await db.execute({ sql: 'SELECT content_type, data FROM cms_files WHERE file_name = ?', args: [file] });
     if (r.rows.length === 0) return res.sendStatus(404);
-    res.set({ 'Content-Type': r.rows[0].content_type, 'Cache-Control': 'public, max-age=31536000, immutable' });
+    res.set({ ...UPLOAD_HEADERS, 'Content-Type': r.rows[0].content_type, 'Cache-Control': 'public, max-age=31536000, immutable' });
     res.send(Buffer.from(r.rows[0].data));
   } catch (err) {
     console.error('[ERROR] GET /uploads/logos:', err.message);
@@ -742,21 +845,30 @@ app.get('/uploads/logos/:file', async (req, res) => {
  * POST /api/upload-logo
  * Uploads a logo file to the server and returns its URL
  */
-app.post('/api/upload-logo', requireMember, upload.single('logo'), async (req, res) => {
+function receiveLogo(req, res, next) {
+  upload.single('logo')(req, res, (err) => {
+    if (!err) return next();
+    const tooBig = err.code === 'LIMIT_FILE_SIZE';
+    res.status(tooBig ? 413 : 400).json({ success: false, error: tooBig ? 'Ảnh logo tối đa 5 MB' : LOGO_TYPE_ERROR });
+  });
+}
+
+app.post('/api/upload-logo', requireMember, receiveLogo, async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, error: 'Không có file ảnh được tải lên' });
     }
-    
+    const contentType = sniffImageType(req.file.buffer);
+    if (!contentType) return res.status(400).json({ success: false, error: LOGO_TYPE_ERROR });
+
     // Get slot from request body (1 or 2)
     const slot = req.body.slot || '1';
-    
+
     // Persist the image in the database and build its public URL
-    const ext = path.extname(req.file.originalname).toLowerCase();
-    const filename = `logo-${uuidv4()}${ext}`;
+    const filename = `logo-${uuidv4()}${LOGO_TYPES[contentType]}`;
     await db.execute({
       sql: 'REPLACE INTO cms_files (file_name, content_type, data) VALUES (?, ?, ?)',
-      args: [filename, req.file.mimetype, req.file.buffer]
+      args: [filename, contentType, req.file.buffer]
     });
     req.file.filename = filename;
     const logoUrl = `/uploads/logos/${filename}`;
@@ -779,19 +891,55 @@ app.post('/api/upload-logo', requireMember, upload.single('logo'), async (req, r
       slot: slot
     });
   } catch (err) {
-    console.error('[ERROR] POST /api/upload-logo:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
 /**
+ * Video conversions run in the background, one at a time (FFmpeg uses every CPU core): the upload request
+ * answers at once and the browser asks GET /api/upload-video/:id until the video is ready.
+ * Jobs are kept in memory for an hour after they finish; a restart forgets unfinished ones.
+ */
+const videoJobs = new Map(); // id → { status: 'queued' | 'processing' | 'done' | 'error', error }
+let videoQueue = Promise.resolve();
+
+async function convertAndStoreVideo(id, tmpPath) {
+  const job = videoJobs.get(id);
+  job.status = 'processing';
+  const outDir = path.join(VIDEO_TMP_DIR, id);
+  try {
+    await convertToHLS(tmpPath, outDir);
+    // Store segments first, playlist last, so a partial upload is never playable
+    const files = fs.readdirSync(outDir).sort((a, b) => (a.endsWith('.m3u8') ? 1 : 0) - (b.endsWith('.m3u8') ? 1 : 0));
+    for (const name of files) {
+      await db.execute({
+        sql: 'REPLACE INTO cms_videos (video_id, file_name, content_type, data) VALUES (?, ?, ?, ?)',
+        args: [id, name, VIDEO_MIME[path.extname(name)] || 'application/octet-stream', fs.readFileSync(path.join(outDir, name))]
+      });
+    }
+    job.status = 'done';
+  } catch (err) {
+    console.error('[ERROR] video conversion:', err.message);
+    await db.execute({ sql: 'DELETE FROM cms_videos WHERE video_id = ?', args: [id] }).catch(() => {});
+    job.status = 'error';
+    job.error = 'Chuyển đổi HLS thất bại (file hỏng hoặc định dạng không hỗ trợ)';
+  } finally {
+    fs.rm(tmpPath, { force: true }, () => {});
+    fs.rm(outDir, { recursive: true, force: true }, () => {});
+    setTimeout(() => videoJobs.delete(id), 60 * 60 * 1000).unref();
+  }
+}
+
+/**
  * POST /api/upload-video
- * Receives a video file, transcodes it with FFmpeg into HLS and returns the .m3u8 URL.
+ * Receives a video file and queues its conversion to HLS. Answers 202 { jobId } at once:
+ * poll GET /api/upload-video/:jobId for { status, url }.
  */
 app.post('/api/upload-video', requireMember, (req, res) => {
-  videoUpload.single('video')(req, res, async (uploadErr) => {
+  videoUpload.single('video')(req, res, (uploadErr) => {
     if (uploadErr) {
-      return res.status(400).json({ success: false, error: uploadErr.message });
+      const tooBig = uploadErr.code === 'LIMIT_FILE_SIZE';
+      return res.status(tooBig ? 413 : 400).json({ success: false, error: tooBig ? `Video tối đa ${MAX_VIDEO_MB} MB` : uploadErr.message });
     }
     if (!req.file) {
       return res.status(400).json({ success: false, error: 'Không có file video được tải lên' });
@@ -802,32 +950,71 @@ app.post('/api/upload-video', requireMember, (req, res) => {
       return res.status(503).json({ success: false, error: 'Server chưa cài FFmpeg' });
     }
     const id = uuidv4();
-    const outDir = path.join(VIDEO_TMP_DIR, id);
-    try {
-      await convertToHLS(tmpPath, outDir);
-      // Store segments first, playlist last, so a partial upload is never playable
-      const files = fs.readdirSync(outDir).sort((a, b) => (a.endsWith('.m3u8') ? 1 : 0) - (b.endsWith('.m3u8') ? 1 : 0));
-      for (const name of files) {
-        await db.execute({
-          sql: 'REPLACE INTO cms_videos (video_id, file_name, content_type, data) VALUES (?, ?, ?, ?)',
-          args: [id, name, VIDEO_MIME[path.extname(name)] || 'application/octet-stream', fs.readFileSync(path.join(outDir, name))]
-        });
-      }
-      res.json({
-        success: true,
-        url: `/uploads/videos/${id}/index.m3u8`,
-        originalName: req.file.originalname,
-        size: req.file.size
-      });
-    } catch (err) {
-      console.error('[ERROR] POST /api/upload-video:', err.message);
-      db.execute({ sql: 'DELETE FROM cms_videos WHERE video_id = ?', args: [id] }).catch(() => {});
-      res.status(500).json({ success: false, error: 'Chuyển đổi HLS thất bại' });
-    } finally {
-      fs.rm(tmpPath, { force: true }, () => {});
-      fs.rm(outDir, { recursive: true, force: true }, () => {});
-    }
+    videoJobs.set(id, { status: 'queued' });
+    videoQueue = videoQueue.then(() => convertAndStoreVideo(id, tmpPath));
+    res.status(202).json({
+      success: true,
+      jobId: id,
+      statusUrl: `/api/upload-video/${id}`,
+      originalName: req.file.originalname,
+      size: req.file.size
+    });
   });
+});
+
+app.get('/api/upload-video/:id', requireMember, (req, res) => {
+  const job = videoJobs.get(req.params.id);
+  if (!job) {
+    return res.status(404).json({ success: false, error: 'Không tìm thấy video đang chuyển đổi (server có thể vừa khởi động lại), vui lòng tải lên lại' });
+  }
+  res.json({
+    success: true,
+    status: job.status,
+    url: job.status === 'done' ? `/uploads/videos/${req.params.id}/index.m3u8` : undefined,
+    error: job.error
+  });
+});
+
+/**
+ * Videos no record, setting or schema refers to any more (replaced or deleted in the CMS), uploaded more than
+ * a day ago (a video uploaded just now may belong to a record that is still being edited).
+ */
+async function findUnusedVideos() {
+  const texts = [
+    ...(await db.execute('SELECT data AS t FROM cms_data')).rows,
+    ...(await db.execute('SELECT value AS t FROM cms_settings')).rows,
+    ...(await db.execute('SELECT `schema` AS t FROM cms_schemas')).rows
+  ].map((row) => row.t).join('\n');
+  const used = new Set([...texts.matchAll(/\/uploads\/videos\/([\w-]+)\//g)].map((m) => m[1]));
+  const r = await db.execute(
+    'SELECT video_id, SUM(LENGTH(data)) AS bytes, MAX(created_at) AS uploaded FROM cms_videos ' +
+    'GROUP BY video_id HAVING MAX(created_at) < NOW() - INTERVAL 1 DAY'
+  );
+  return r.rows
+    .filter((v) => !used.has(v.video_id) && !['queued', 'processing'].includes((videoJobs.get(v.video_id) || {}).status))
+    .map((v) => ({ id: v.video_id, bytes: Number(v.bytes), uploaded: v.uploaded }));
+}
+
+app.get('/api/admin/videos/unused', requireAdmin, async (req, res) => {
+  try {
+    const videos = await findUnusedVideos();
+    res.json({ success: true, videos, totalBytes: videos.reduce((n, v) => n + v.bytes, 0) });
+  } catch (err) {
+    console.error('[ERROR] GET /api/admin/videos/unused:', err.message);
+    res.status(500).json({ success: false, error: 'Không kiểm tra được video' });
+  }
+});
+
+app.delete('/api/admin/videos/unused', requireAdmin, async (req, res) => {
+  try {
+    const videos = await findUnusedVideos(); // checked again at delete time
+    for (const v of videos) await db.execute({ sql: 'DELETE FROM cms_videos WHERE video_id = ?', args: [v.id] });
+    console.log(`[INFO] ${req.user.email} deleted ${videos.length} unused video(s)`);
+    res.json({ success: true, deleted: videos.length, totalBytes: videos.reduce((n, v) => n + v.bytes, 0) });
+  } catch (err) {
+    console.error('[ERROR] DELETE /api/admin/videos/unused:', err.message);
+    res.status(500).json({ success: false, error: 'Không xóa được video' });
+  }
 });
 
 /**
@@ -864,8 +1051,7 @@ app.delete('/api/logo/:slot', requireMember, async (req, res) => {
 
     res.json({ success: true, message: `Logo ${slot} đã được xóa` });
   } catch (err) {
-    console.error('[ERROR] DELETE /api/logo/:slot:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -884,8 +1070,7 @@ app.get('/api/logo', async (req, res) => {
     
     res.json({ success: true, logos });
   } catch (err) {
-    console.error('[ERROR] GET /api/logo:', err);
-    res.status(500).json({ success: false, error: err.message });
+    serverError(res, req, err);
   }
 });
 
@@ -895,6 +1080,15 @@ app.use((req, res) => {
     return res.status(404).json({ success: false, error: 'Not found' });
   }
   res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+// Errors not handled above (malformed JSON, body over 10 MB, …): a short JSON answer, never a stack trace.
+app.use((err, req, res, next) => {
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) console.error(`[ERROR] ${req.method} ${req.originalUrl}:`, err);
+  if (res.headersSent) return next(err);
+  const message = status === 413 ? 'Dữ liệu gửi lên quá lớn' : status < 500 ? 'Yêu cầu không hợp lệ' : 'Lỗi máy chủ, vui lòng thử lại sau';
+  res.status(status).json({ success: false, error: message });
 });
 
 // ── Start Server ──────────────────────────────────────────

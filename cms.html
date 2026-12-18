@@ -121,9 +121,11 @@
                     class="px-4 py-3 border-b-2 border-[#1e3d54] text-[#1e3d54]">Dữ liệu CMS</button>
                 <button id="tabUsers" onclick="showCmsTab('users')"
                     class="hidden px-4 py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800 items-center gap-2">
-                    <span>Tài khoản</span>
+                    <span>Tài khoản &amp; Yêu cầu</span>
                     <span id="pendingBadge"
                         class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] leading-none"></span>
+                    <span id="partnerBadge" title="Yêu cầu hợp tác chưa xử lý"
+                        class="hidden px-1.5 py-0.5 rounded-full bg-teal-600 text-white text-[10px] leading-none"></span>
                 </button>
             </div>
         </div>
@@ -217,7 +219,7 @@
                                     <label
                                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-white font-semibold cursor-pointer text-xs">
                                         <span>📁 Tải ảnh</span>
-                                        <input type="file" accept="image/*" class="hidden"
+                                        <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden"
                                             onchange="uploadHeaderLogo(this, 1)" />
                                     </label>
                                 </div>
@@ -238,7 +240,7 @@
                                     <label
                                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-900 hover:bg-indigo-800 text-white font-semibold cursor-pointer text-xs">
                                         <span>📁 Tải ảnh</span>
-                                        <input type="file" accept="image/*" class="hidden"
+                                        <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden"
                                             onchange="uploadHeaderLogo(this, 2)" />
                                     </label>
                                 </div>
@@ -403,6 +405,50 @@
                         </thead>
                         <tbody id="usersTableBody" class="divide-y divide-slate-100"></tbody>
                     </table>
+                </div>
+
+                <!-- Collaboration requests from the public Contact form (private: only admins see them) -->
+                <div class="flex flex-wrap items-end justify-between gap-3 pt-4">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-slate-900">Yêu cầu hợp tác</h2>
+                        <p class="text-xs text-slate-600 mt-0.5">Gửi từ biểu mẫu ở trang Liên hệ. Không hiển thị công
+                            khai: thêm vào danh sách đối tác nếu muốn đăng lên trang, rồi xóa yêu cầu đã xử lý.</p>
+                    </div>
+                    <button onclick="loadPartnerRequests()"
+                        class="text-xs px-3 py-1.5 rounded-full bg-white border border-slate-300 font-semibold hover:bg-slate-50">Làm
+                        mới</button>
+                </div>
+                <div id="partnerRequestsMsg" class="hidden text-xs font-semibold rounded-lg p-3 border"></div>
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-50 text-slate-600 uppercase tracking-wide text-[10px]">
+                            <tr>
+                                <th class="px-4 py-3">Đơn vị / Người gửi</th>
+                                <th class="px-4 py-3">Nhóm đối tác</th>
+                                <th class="px-4 py-3">Liên hệ</th>
+                                <th class="px-4 py-3">Nội dung</th>
+                                <th class="px-4 py-3">Gửi lúc</th>
+                                <th class="px-4 py-3 text-right">Hành động</th>
+                            </tr>
+                        </thead>
+                        <tbody id="partnerRequestsBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+
+                <!-- Videos no record uses any more (replaced or deleted): they still take space in the database -->
+                <div class="pt-4">
+                    <h2 class="text-xl font-extrabold text-slate-900">Video không còn dùng</h2>
+                    <p class="text-xs text-slate-600 mt-0.5">Video đã tải lên server nhưng không còn mục nào dùng tới (đã
+                        thay video khác hoặc đã xóa mục). Video tải lên trong 24 giờ qua không bị tính.</p>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-center gap-3 text-xs">
+                    <button id="btnCheckVideos" onclick="checkUnusedVideos()"
+                        class="px-3 py-1.5 rounded-full bg-white border border-slate-300 font-semibold hover:bg-slate-50">Kiểm
+                        tra</button>
+                    <span id="unusedVideosInfo" class="text-slate-600"></span>
+                    <button id="btnDeleteVideos" onclick="deleteUnusedVideos()"
+                        class="hidden px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold">Xóa các
+                        video này</button>
                 </div>
             </div>
         </section>
@@ -880,7 +926,7 @@
                 $('cmsUserChip').textContent = user.name + (user.role === 'admin' ? ' · Admin' : ' · Thành viên');
                 $('cmsUserChip').classList.remove('hidden');
                 $('btnCmsLogout').classList.remove('hidden');
-                if (user.role === 'admin') { const t = $('tabUsers'); t.classList.remove('hidden'); t.classList.add('flex'); loadUsers(); }
+                if (user.role === 'admin') { const t = $('tabUsers'); t.classList.remove('hidden'); t.classList.add('flex'); loadUsers(); loadPartnerRequests(); }
                 await initPortal();
                 switchPortalMode('member');
                 showCmsTab('data');
@@ -894,7 +940,7 @@
                 if (me && me.role === 'admin') {
                     $('tabUsers').className = 'flex items-center gap-2 px-4 py-3 border-b-2 ' + (data ? 'border-transparent text-slate-500 hover:text-slate-800' : 'border-[#1e3d54] text-[#1e3d54]');
                 }
-                if (!data) loadUsers();
+                if (!data) { loadUsers(); loadPartnerRequests(); }
                 lucide.createIcons();
             };
 
@@ -966,6 +1012,88 @@
                     await loadUsers();
                 } catch (err) { usersMsg('Không kết nối được server.', 'err'); }
             });
+
+            // ── admin: collaboration requests from the public Contact form ──
+            let partnerRequests = [];
+            const partnerMsg = (t, k) => { const el = $('partnerRequestsMsg'); msg(el, t, k); if (t) el.classList.remove('mb-4'); };
+
+            window.loadPartnerRequests = async function () {
+                try {
+                    const res = await fetch('/api/admin/partner-requests');
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) return partnerMsg(data.error || 'Không tải được danh sách yêu cầu.', 'err');
+                    partnerRequests = data.requests || [];
+                    partnerMsg('');
+                    renderPartnerRequests();
+                } catch (err) { partnerMsg('Không kết nối được server.', 'err'); }
+            };
+
+            function renderPartnerRequests() {
+                const badge = $('partnerBadge');
+                badge.textContent = partnerRequests.length; badge.classList.toggle('hidden', partnerRequests.length === 0);
+                $('partnerRequestsBody').innerHTML = partnerRequests.length ? partnerRequests.map(r => `<tr class="align-top">
+        <td class="px-4 py-3 font-semibold text-slate-900">${esc(r.name)}</td>
+        <td class="px-4 py-3 text-slate-600">${esc(r.spec)}</td>
+        <td class="px-4 py-3 text-slate-600 [overflow-wrap:anywhere]">${esc(r.contact)}</td>
+        <td class="px-4 py-3 text-slate-600 whitespace-pre-line max-w-md">${esc(r.notes)}</td>
+        <td class="px-4 py-3 text-slate-500 whitespace-nowrap">${esc(new Date(r.created_at).toLocaleString('vi-VN'))}</td>
+        <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+          <button data-act="publish" data-id="${esc(r.id)}" class="px-2.5 py-1 rounded-md font-bold bg-emerald-600 hover:bg-emerald-700 text-white" title="Mở biểu mẫu thêm đối tác (bảng news_collaboration), đã điền sẵn tên, nhóm và nội dung. Thông tin liên hệ không được điền sẵn.">Thêm vào danh sách đối tác</button>
+          <button data-act="delete" data-id="${esc(r.id)}" class="px-2.5 py-1 rounded-md font-bold text-rose-600 hover:underline">Xóa</button>
+        </td>
+      </tr>`).join('') : '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">Chưa có yêu cầu nào.</td></tr>';
+            }
+
+            $('partnerRequestsBody').addEventListener('click', async (e) => {
+                const b = e.target.closest('button[data-act]');
+                if (!b) return;
+                const r = partnerRequests.find(x => x.id === b.dataset.id);
+                if (!r) return;
+                if (b.dataset.act === 'publish') {
+                    // Contact details stay private unless the admin types them in (summary is left empty on purpose)
+                    showCmsTab('data');
+                    selectCMSTable('news_collaboration');
+                    openRecordModal('news_collaboration', null, {
+                        title: r.name, entry_type: 'Partner Institution', date_or_spec: r.spec, summary: '', content: r.notes
+                    });
+                    return;
+                }
+                if (!confirm(`Xóa yêu cầu hợp tác của "${r.name}"?`)) return;
+                b.disabled = true;
+                try {
+                    const res = await fetch(`/api/admin/partner-requests/${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) partnerMsg(data.error || 'Thao tác thất bại.', 'err'); else partnerMsg('');
+                    await loadPartnerRequests();
+                } catch (err) { partnerMsg('Không kết nối được server.', 'err'); }
+            });
+
+            // ── admin: videos no record uses any more ──
+            const mb = bytes => (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB';
+            window.checkUnusedVideos = async function () {
+                const info = $('unusedVideosInfo'), del = $('btnDeleteVideos');
+                info.textContent = 'Đang kiểm tra…'; del.classList.add('hidden');
+                try {
+                    const res = await fetch('/api/admin/videos/unused');
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) { info.textContent = data.error || 'Không kiểm tra được.'; return; }
+                    const n = (data.videos || []).length;
+                    info.textContent = n ? `${n} video không còn dùng, chiếm ${mb(data.totalBytes)}.` : 'Không có video nào thừa.';
+                    del.classList.toggle('hidden', n === 0);
+                } catch (err) { info.textContent = 'Không kết nối được server.'; }
+            };
+            window.deleteUnusedVideos = async function () {
+                if (!confirm('Xóa vĩnh viễn các video không còn dùng?')) return;
+                const info = $('unusedVideosInfo'), del = $('btnDeleteVideos');
+                del.disabled = true;
+                try {
+                    const res = await fetch('/api/admin/videos/unused', { method: 'DELETE' });
+                    const data = await res.json().catch(() => ({}));
+                    info.textContent = res.ok ? `Đã xóa ${data.deleted} video (${mb(data.totalBytes)}).` : (data.error || 'Không xóa được.');
+                    if (res.ok) del.classList.add('hidden');
+                } catch (err) { info.textContent = 'Không kết nối được server.'; }
+                finally { del.disabled = false; }
+            };
 
             // token rejected by the server (expired / revoked)
             window.addEventListener('anie-auth-expired', () => {
