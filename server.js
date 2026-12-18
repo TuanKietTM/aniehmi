@@ -244,7 +244,9 @@ const SCHEMA_SQL = [
      created_at  VARCHAR(40)  NOT NULL
    ) ${TABLE_OPTIONS}`,
   // Revision of each CMS table: a new random value on every write (see saveTables)
-  "ALTER TABLE cms_data ADD COLUMN IF NOT EXISTS rev VARCHAR(32) NOT NULL DEFAULT ''"
+  "ALTER TABLE cms_data ADD COLUMN IF NOT EXISTS rev VARCHAR(32) NOT NULL DEFAULT ''",
+  // Upload time of each video file, so a video that was just uploaded is never cleaned up as unused
+  'ALTER TABLE cms_videos ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP'
 ];
 
 const schemaReady = (async () => {
@@ -966,6 +968,48 @@ app.get('/api/upload-video/:id', requireMember, (req, res) => {
     url: job.status === 'done' ? `/uploads/videos/${req.params.id}/index.m3u8` : undefined,
     error: job.error
   });
+});
+
+/**
+ * Videos no record, setting or schema refers to any more (replaced or deleted in the CMS), uploaded more than
+ * a day ago (a video uploaded just now may belong to a record that is still being edited).
+ */
+async function findUnusedVideos() {
+  const texts = [
+    ...(await db.execute('SELECT data AS t FROM cms_data')).rows,
+    ...(await db.execute('SELECT value AS t FROM cms_settings')).rows,
+    ...(await db.execute('SELECT `schema` AS t FROM cms_schemas')).rows
+  ].map((row) => row.t).join('\n');
+  const used = new Set([...texts.matchAll(/\/uploads\/videos\/([\w-]+)\//g)].map((m) => m[1]));
+  const r = await db.execute(
+    'SELECT video_id, SUM(LENGTH(data)) AS bytes, MAX(created_at) AS uploaded FROM cms_videos ' +
+    'GROUP BY video_id HAVING MAX(created_at) < NOW() - INTERVAL 1 DAY'
+  );
+  return r.rows
+    .filter((v) => !used.has(v.video_id) && !['queued', 'processing'].includes((videoJobs.get(v.video_id) || {}).status))
+    .map((v) => ({ id: v.video_id, bytes: Number(v.bytes), uploaded: v.uploaded }));
+}
+
+app.get('/api/admin/videos/unused', requireAdmin, async (req, res) => {
+  try {
+    const videos = await findUnusedVideos();
+    res.json({ success: true, videos, totalBytes: videos.reduce((n, v) => n + v.bytes, 0) });
+  } catch (err) {
+    console.error('[ERROR] GET /api/admin/videos/unused:', err.message);
+    res.status(500).json({ success: false, error: 'Không kiểm tra được video' });
+  }
+});
+
+app.delete('/api/admin/videos/unused', requireAdmin, async (req, res) => {
+  try {
+    const videos = await findUnusedVideos(); // checked again at delete time
+    for (const v of videos) await db.execute({ sql: 'DELETE FROM cms_videos WHERE video_id = ?', args: [v.id] });
+    console.log(`[INFO] ${req.user.email} deleted ${videos.length} unused video(s)`);
+    res.json({ success: true, deleted: videos.length, totalBytes: videos.reduce((n, v) => n + v.bytes, 0) });
+  } catch (err) {
+    console.error('[ERROR] DELETE /api/admin/videos/unused:', err.message);
+    res.status(500).json({ success: false, error: 'Không xóa được video' });
+  }
 });
 
 /**

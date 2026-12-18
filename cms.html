@@ -434,6 +434,22 @@
                         <tbody id="partnerRequestsBody" class="divide-y divide-slate-100"></tbody>
                     </table>
                 </div>
+
+                <!-- Videos no record uses any more (replaced or deleted): they still take space in the database -->
+                <div class="pt-4">
+                    <h2 class="text-xl font-extrabold text-slate-900">Video không còn dùng</h2>
+                    <p class="text-xs text-slate-600 mt-0.5">Video đã tải lên server nhưng không còn mục nào dùng tới (đã
+                        thay video khác hoặc đã xóa mục). Video tải lên trong 24 giờ qua không bị tính.</p>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-center gap-3 text-xs">
+                    <button id="btnCheckVideos" onclick="checkUnusedVideos()"
+                        class="px-3 py-1.5 rounded-full bg-white border border-slate-300 font-semibold hover:bg-slate-50">Kiểm
+                        tra</button>
+                    <span id="unusedVideosInfo" class="text-slate-600"></span>
+                    <button id="btnDeleteVideos" onclick="deleteUnusedVideos()"
+                        class="hidden px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold">Xóa các
+                        video này</button>
+                </div>
             </div>
         </section>
     </div>
@@ -1051,6 +1067,33 @@
                     await loadPartnerRequests();
                 } catch (err) { partnerMsg('Không kết nối được server.', 'err'); }
             });
+
+            // ── admin: videos no record uses any more ──
+            const mb = bytes => (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB';
+            window.checkUnusedVideos = async function () {
+                const info = $('unusedVideosInfo'), del = $('btnDeleteVideos');
+                info.textContent = 'Đang kiểm tra…'; del.classList.add('hidden');
+                try {
+                    const res = await fetch('/api/admin/videos/unused');
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) { info.textContent = data.error || 'Không kiểm tra được.'; return; }
+                    const n = (data.videos || []).length;
+                    info.textContent = n ? `${n} video không còn dùng, chiếm ${mb(data.totalBytes)}.` : 'Không có video nào thừa.';
+                    del.classList.toggle('hidden', n === 0);
+                } catch (err) { info.textContent = 'Không kết nối được server.'; }
+            };
+            window.deleteUnusedVideos = async function () {
+                if (!confirm('Xóa vĩnh viễn các video không còn dùng?')) return;
+                const info = $('unusedVideosInfo'), del = $('btnDeleteVideos');
+                del.disabled = true;
+                try {
+                    const res = await fetch('/api/admin/videos/unused', { method: 'DELETE' });
+                    const data = await res.json().catch(() => ({}));
+                    info.textContent = res.ok ? `Đã xóa ${data.deleted} video (${mb(data.totalBytes)}).` : (data.error || 'Không xóa được.');
+                    if (res.ok) del.classList.add('hidden');
+                } catch (err) { info.textContent = 'Không kết nối được server.'; }
+                finally { del.disabled = false; }
+            };
 
             // token rejected by the server (expired / revoked)
             window.addEventListener('anie-auth-expired', () => {
