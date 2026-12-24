@@ -1284,10 +1284,6 @@ function renderPublications() {
   const coreFields = ['title', typeKey, 'venue', 'domain', 'year', 'authors', 'status'];
 
   container.innerHTML = list.map(({ pub, rowIndex }) => {
-    const extraImgCount = Array.isArray(pub.extra_images) ? pub.extra_images.length : 0;
-    const extraVidCount = Array.isArray(pub.extra_videos) ? pub.extra_videos.length : 0;
-    const extraLinkCount = Array.isArray(pub.extra_links) ? pub.extra_links.length : 0;
-    const mediaCount = extraImgCount + extraVidCount + extraLinkCount;
     return `
     <div onclick="openRecordPage('publications', ${rowIndex})"
       class="emog-card cursor-pointer group rounded-2xl border border-slate-200/90 bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-indigo-500">
@@ -1306,7 +1302,7 @@ function renderPublications() {
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <span class="px-3 py-1 rounded-full bg-indigo-50 text-indigo-900 group-hover:bg-[#1e3d54] group-hover:text-white text-xs font-bold transition">
-          ${tr('Details', 'Chi tiết')} ${mediaCount > 0 ? `(+${mediaCount})` : ''} ➔
+          ${tr('Details', 'Chi tiết')} ➔
         </span>
       </div>
     </div>
@@ -1633,16 +1629,13 @@ function renderCollaboration() {
   const coreFields = ['cover_url', 'title', 'entry_type', 'date_or_spec', 'summary', 'content'];
 
   container.innerHTML = partners.map(({ item, rowIndex }) => {
-    const mediaCount = (Array.isArray(item.extra_images) ? item.extra_images.length : 0) +
-                       (Array.isArray(item.extra_videos) ? item.extra_videos.length : 0) +
-                       (Array.isArray(item.extra_links) ? item.extra_links.length : 0);
     return `
     <div onclick="openItemDetailModal('news_collaboration', ${rowIndex})"
       class="emog-card cursor-pointer group rounded-2xl border border-slate-200/90 bg-white p-5 flex items-start justify-between gap-3 hover:border-[#1e3d54]">
       <div class="space-y-1.5 flex-1">
         <div class="flex items-center justify-between gap-2">
           <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-[11px] font-bold border border-indigo-200">${escapeHtml(item.date_or_spec || '')}</span>
-          <span class="text-[11px] font-bold text-[#1e3d54] group-hover:underline">${tr('Details', 'Chi tiết')} ${mediaCount > 0 ? `(+${mediaCount})` : ''} ➔</span>
+          <span class="text-[11px] font-bold text-[#1e3d54] group-hover:underline">${tr('Details', 'Chi tiết')} ➔</span>
         </div>
         <h4 class="font-extrabold text-slate-900 group-hover:text-[#1e3d54] text-sm pt-0.5 transition">${escapeHtml(item.title || '')}</h4>
         <p class="text-xs font-semibold text-teal-700">${escapeHtml(item.summary || '')}</p>
